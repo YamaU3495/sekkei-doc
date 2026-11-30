@@ -1,0 +1,21 @@
+# 依存の更新の提案（Pull Request）を毎週作る。マージするかどうかはリポジトリの所有者が判断する。
+# ワークフローの Actions はコミット（SHA）に固定しているので、ここで新しい版への更新を受け取る。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
