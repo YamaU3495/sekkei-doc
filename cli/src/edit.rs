@@ -62,6 +62,24 @@ pub fn cmd_import(xlsx: &Path, json: Option<std::path::PathBuf>, force: bool) ->
     Ok(r.exit_code())
 }
 
+pub fn cmd_export(json: &Path, xlsx: Option<std::path::PathBuf>, force: bool) -> Result<i32> {
+    let r = sekkei_core::validate::validate_file(json);
+    if r.errors() > 0 {
+        bail!("形式のエラーがあるため出力できません。先に `sekkei validate {}` で直してください", json.display());
+    }
+    let xlsx = xlsx.unwrap_or_else(|| json.with_extension("xlsx"));
+    if xlsx.exists() && !force {
+        bail!("{} は既にあります（上書きするときは --force）", xlsx.display());
+    }
+    let started = std::time::Instant::now();
+    let notes = sekkei_core::xlsx_export::export_file(json, &xlsx).map_err(|e| anyhow!(e))?;
+    println!("出力しました: {} → {}（{:.2}秒）", json.display(), xlsx.display(), started.elapsed().as_secs_f64());
+    for n in notes {
+        println!("  注意: {n}");
+    }
+    Ok(0)
+}
+
 pub fn cmd_show(file: &Path, sheet: Option<&str>, range: Option<&str>, values: bool, styles: bool) -> Result<i32> {
     let doc = io::load(file)?;
     let range = range.map(|r| Range::parse(r).ok_or_else(|| anyhow!("範囲「{r}」が正しくありません"))).transpose()?;

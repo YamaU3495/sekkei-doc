@@ -147,6 +147,7 @@ export function SheetView({ layout: l, view, headers = false, resolveSrc = (s) =
       overflow: "hidden",
       padding: `0 ${CELL_PAD}px`,
       boxSizing: "border-box",
+      clipPath: b.clipL > 0 || b.clipR > 0 ? `inset(0 ${b.clipR}px 0 ${b.clipL}px)` : undefined,
     };
     const inner: CSSProperties = {
       font: fontCss(st),

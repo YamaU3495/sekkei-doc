@@ -74,14 +74,16 @@ impl Workspace {
     fn new() -> Result<Self> {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
         let dir = std::env::temp_dir().join(format!("sekkei-render-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
+        // 既にあるフォルダは使わない（新しく作れたときだけ使う）
+        std::fs::create_dir(&dir)?;
         Ok(Self { dir, browser: find_browser()? })
     }
 
     /// 設計書と指示を埋め込んだHTMLを書き、file:/// のURLを返す
     fn write_page(&self, name: &str, job: &Value) -> Result<String> {
         // </script> で途切れないようにする
-        let job_js = serde_json::to_string(job)?.replace("</", "<\\/");
+        // < をすべて < にして、</script> や <!-- でスクリプトが途切れないようにする（JSONとしての意味は同じ）
+        let job_js = serde_json::to_string(job)?.replace('<', "\\u003c");
         let html = format!(
             "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><script>window.__SEKKEI__={job_js};</script><script>{RENDER_JS}</script></body></html>"
         );

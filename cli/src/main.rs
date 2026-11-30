@@ -32,6 +32,16 @@ enum Command {
     },
     /// 組み込みのテンプレートの一覧
     Templates,
+    /// 設計書JSONを Excel（.xlsx）に出力する（値・書式・結合・列幅・画像）
+    Export {
+        /// 出力する設計書JSON
+        json: PathBuf,
+        /// 作成するExcelファイル（省略時は同じ場所に同じ名前の .xlsx）
+        xlsx: Option<PathBuf>,
+        /// 既にファイルがあっても上書きする
+        #[arg(long)]
+        force: bool,
+    },
     /// Excel（.xlsx）を設計書JSONに変換する（値・書式・結合・列幅・画像。数式は計算結果の値になる）
     Import {
         /// 変換するExcelファイル
@@ -166,6 +176,7 @@ fn main() -> ExitCode {
         Command::Render { file, sheet, out, no_headers, json } => Ok(cmd_render(&file, sheet.as_deref(), out, !no_headers, json)),
         Command::New { template, file, meta, force } => edit::cmd_new(&template, &file, &meta, force),
         Command::Import { xlsx, json, force } => edit::cmd_import(&xlsx, json, force),
+        Command::Export { json, xlsx, force } => edit::cmd_export(&json, xlsx, force),
         Command::Templates => {
             for n in sekkei_core::templates::names() {
                 println!("{n}");

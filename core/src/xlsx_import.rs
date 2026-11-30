@@ -172,14 +172,10 @@ pub fn import(path: &Path) -> Result<Imported, String> {
     let mut sheets = Vec::new();
 
     for ws in book.sheet_collection() {
-        // 既定フォント（最初に見つかったセルのフォント、なければ游ゴシック）
-        let mut ctx = Ctx { theme: book.theme(), default_font: "游ゴシック".into(), default_size: 11.0 };
-        if let Some(f) = ws.cells().iter().find_map(|c| c.style().font()) {
-            if !f.name().is_empty() {
-                ctx.default_font = f.name().to_string();
-            }
-        }
-        let mdw = if ctx.default_font.contains("Calibri") || ctx.default_font.contains("Arial") { 7.0 } else { 8.0 };
+        // 既定フォント（styles.xml の最初のフォント）。列幅の換算に使う
+        let default_font = crate::xlsx_font::default_font_name(path).unwrap_or_else(|| "游ゴシック".into());
+        let mdw = crate::xlsx_font::max_digit_width(&default_font);
+        let ctx = Ctx { theme: book.theme(), default_font, default_size: 11.0 };
 
         // 列幅・行高
         let fmt = ws.sheet_format_properties();
@@ -215,7 +211,13 @@ pub fn import(path: &Path) -> Result<Imported, String> {
                 row_heights.insert(r.row_num().to_string(), pt_to_px(r.height()));
             }
         }
-        let gridlines = ws.sheets_views().sheet_view_list().first().map(|v| v.show_grid_lines()).unwrap_or(true);
+        // showGridLines は省略時「表示」だが、umya は省略時も false を返すため、明示的に 0 のときだけ非表示とみなす
+        let gridlines = ws
+            .sheets_views()
+            .sheet_view_list()
+            .first()
+            .map(|v| !format!("{v:?}").contains("show_grid_lines: BooleanValue { value: Some(false) }"))
+            .unwrap_or(true);
 
         // 結合
         let merges: Vec<Range> = ws.merge_cells().iter().filter_map(|m| Range::parse(&m.range())).filter(|r| !r.is_single()).collect();

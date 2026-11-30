@@ -126,7 +126,10 @@ try {
     foreach ($im in @($sh.images)) {
       if (-not $im) { continue }
       $a = $ws.Range($im.anchor)
-      $file = Join-Path $jsonDir $im.src
+      # sekkei validate と同じ規則：「/」区切りの通常の名前だけ。JSONのフォルダの外は読まない
+      if ($im.src -notmatch '^[^\\/:]+(/[^\\/:]+)*$' -or ($im.src -split '/') -contains '..' -or ($im.src -split '/') -contains '.') { throw "画像のパスが安全ではありません: $($im.src)" }
+      $file = [System.IO.Path]::GetFullPath((Join-Path $jsonDir $im.src))
+      if (-not $file.StartsWith([System.IO.Path]::GetFullPath($jsonDir).TrimEnd('\') + '\')) { throw "画像のパスがJSONのフォルダの外を指しています: $($im.src)" }
       $dx = if ($im.dx) { $im.dx } else { 0 }; $dy = if ($im.dy) { $im.dy } else { 0 }
       [void]$ws.Shapes.AddPicture($file, 0, -1, $a.Left + $dx * 0.75, $a.Top + $dy * 0.75, $im.w * 0.75, $im.h * 0.75)
     }
@@ -137,12 +140,11 @@ try {
     [void]$ws.Range("A1").Select()
   }
   $wb.Worksheets.Item(1).Activate()
-  # 作成者・最終更新者に Office のユーザー名（実名）が入らないようにする
-  $wb.BuiltinDocumentProperties.Item("Author").Value = ""
-  $wb.BuiltinDocumentProperties.Item("Last Author").Value = ""
   if (Test-Path $Out) { Remove-Item $Out }
   $wb.SaveAs($Out, 51)
   $wb.Close($false)
+  # Excelは保存時にOfficeのユーザー名を書き込むので、保存後に消す
+  & (Join-Path $PSScriptRoot "scrub-xlsx.ps1") $Out | Out-Null
   Write-Output "作成しました: $Out"
 }
 finally {

@@ -1,5 +1,10 @@
 # リリース：v で始まるタグ（例: v0.0.1）を push すると、Windows で sekkei.exe をビルドし、
 # GitHub Release を作って exe と Skill を添付する。
+#
+# 安全のための構成：
+# - ビルド（npm・cargo を実行する）ジョブは読み取り権限だけで動かし、トークンも保存しない
+# - Release を作るジョブだけが書き込み権限を持ち、ビルド結果を受け取って gh で登録する（コードは実行しない）
+# - Actions はタグではなくコミットに固定する（中身が差し替えられても影響を受けない）
 name: release
 
 on:
@@ -12,19 +17,23 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -37,6 +46,12 @@ jobs:
         run: |
           $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           if ("v$ver" -ne $env:TAG) { throw "タグ $env:TAG と Cargo.toml のバージョン $ver が一致しません" }
+
+      - name: Excel ファイルに個人情報（作成者・最終更新者など）が入っていないか確認
+        shell: pwsh
+        run: |
+          $files = git -c core.quotepath=false ls-files '*.xlsx'
+          if ($files) { ./tools/scrub-xlsx.ps1 -Check @files }
 
       - name: 依存パッケージ
         run: npm ci
@@ -63,19 +78,39 @@ jobs:
           $sums | Set-Content release/SHA256SUMS.txt -Encoding utf8
           $notes = Get-Content .github/release-notes.md -Raw -Encoding utf8
           $notes = $notes.Replace("{{TAG}}", $env:TAG).Replace("{{SHA256}}", ($sums -join "`n"))
-          Set-Content release-notes.generated.md $notes -Encoding utf8
+          New-Item -ItemType Directory -Force notes | Out-Null
+          Set-Content notes/release-notes.md $notes -Encoding utf8
           ./release/sekkei.exe --version
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            release/
+            notes/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
       - name: GitHub Release を作成（既にあれば添付ファイルを差し替える）
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          $files = Get-ChildItem release -File | ForEach-Object { $_.FullName }
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG @files --clobber
-            gh release edit $env:TAG --notes-file release-notes.generated.md
-          } else {
-            gh release create $env:TAG @files --title "sekkei $env:TAG" --notes-file release-notes.generated.md
-          }
+          set -euo pipefail
+          ls -l dist/release
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/release/* --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --notes-file dist/notes/release-notes.md
+          else
+            gh release create "$TAG" dist/release/* --repo "$REPO" --title "sekkei $TAG" --notes-file dist/notes/release-notes.md
+          fi

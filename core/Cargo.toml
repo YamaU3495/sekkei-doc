@@ -13,3 +13,4 @@ serde_json = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }
 serde_path_to_error = "0.1"
 umya-spreadsheet = "3.1.1"
+zip = { version = "8", default-features = false, features = ["deflate"] }

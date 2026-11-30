@@ -1,3 +1,9 @@
+# ※ 注意（実行する前に読むこと）
+#   - このスクリプトは Claude に Bash / PowerShell の実行を「確認なし」で許可して動かします。
+#     使い捨ての環境（仮想マシンやサンドボックスなど）で実行してください。
+#   - 測定の途中で起動した Excel は、保存せずに強制終了します。開いている Excel は事前に閉じてください。
+#   - 実行には Claude の利用量（費用）がかかります。
+
 # 比較測定：同じレビュー指摘を、Claude（Sonnet・effort medium）に
 #   com    : Excel を COM で修正
 #   python : Excel を openpyxl で修正

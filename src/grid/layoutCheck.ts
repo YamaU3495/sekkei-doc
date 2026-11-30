@@ -51,14 +51,15 @@ export function checkLayout(l: SheetLayout, boxes: TextBox[]): LayoutIssue[] {
     }
     if (!b.wrap) {
       const need = measureText(b.info.text.replace(/\n/g, " "), st) + CELL_PAD * 2;
-      if (need > b.w + 0.5) {
+      const shown = b.w - b.clipL - b.clipR;
+      if (need > b.w + 0.5 || b.clipL + b.clipR > 0.5) {
         issues.push({
           level: "warning",
           code: b.info.isNumber ? "number-too-wide" : "text-clipped",
           at: b.info.addr,
           message: b.info.isNumber
             ? `数値が列幅に収まりません（Excelでは ### と表示されます。必要な幅 ${px(need)} / 幅 ${px(b.w)}）`
-            : `文字が途中で切れています（必要な幅 ${px(need)} / 表示できる幅 ${px(b.w)}）。列を広げる・結合する・折り返す・右隣を空ける、のいずれかで直してください`,
+            : `文字が途中で切れています（必要な幅 ${px(need)} / 表示できる幅 ${px(Math.min(shown, b.w))}）。列を広げる・結合する・折り返す・隣のセルを空ける、のいずれかで直してください`,
         });
       }
       // 文字そのものの高さ（行間を除く）が行に収まるか。Excelは1行なら行間を詰めて表示する

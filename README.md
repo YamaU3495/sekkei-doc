@@ -4,14 +4,14 @@ Excel方眼紙で書かれた設計書（画面設計書・テーブル定義書
 
 - **AI（Claude Code など）** が設計書JSONを作り・直す。`sekkei` コマンドで形式をチェックし、シートを画像にして見た目を確認できる
 - **人** は（開発中の）デスクトップアプリで、Excel と同じ見た目で確認・修正する
-- 必要なときに Excel と行き来する（取り込みは実装済み、出力は開発中）
+- 必要なときに Excel と行き来する（`sekkei import` / `sekkei export`）
 
 > 開発中です。現在の版でできることは [Releases](../../releases) のリリースノートを見てください。
 
 ## 構成
 | 場所 | 内容 |
 |---|---|
-| `core/` | 設計書JSONの型・形式チェック・操作（値・書式・行）・Excel取り込み（Rust） |
+| `core/` | 設計書JSONの型・形式チェック・操作（値・書式・行）・Excelの取り込みと出力（Rust） |
 | `cli/` | コマンドラインツール `sekkei.exe`（Rust） |
 | `src/grid/` | シートの描画と見た目チェック（TypeScript / React）。アプリと `sekkei render` で共通 |
 | `src/render-entry/` | 画像出力用のページ。`sekkei render` がヘッドレスの Edge で開いて撮影する |
@@ -20,7 +20,8 @@ Excel方眼紙で書かれた設計書（画面設計書・テーブル定義書
 | `templates/` | 組み込みテンプレート（`tools/gen-templates.mjs` で生成） |
 | `schema/` | 設計書JSONの JSON スキーマ |
 | `bench/` | Excel（COM / openpyxl）との比較測定 |
-| `tools/` | テンプレート生成、Excel（COM）との相互変換・画像化 |
+| `tools/` | テンプレート生成、テスト用Excelの作成、Excel（COM）との相互変換・画像化 |
+| `fixtures/` | テスト用Excel（Excel が作ったもの）と、Excel 自身が描画した正解画像 |
 
 データ形式は [.claude/skills/sekkei-doc/reference/format.md](.claude/skills/sekkei-doc/reference/format.md) を参照してください。
 
@@ -34,6 +35,7 @@ sekkei insert-rows SCR-001_ログイン.json --sheet 画面項目 --at 24 --coun
 sekkei validate SCR-001_ログイン.json
 sekkei render SCR-001_ログイン.json          # シートをPNGにして見た目をチェック（Edge が必要）
 sekkei import 既存の設計書.xlsx               # Excel → 設計書JSON
+sekkei export SCR-001_ログイン.json            # 設計書JSON → Excel
 ```
 `sekkei --help` と `sekkei <コマンド> --help` で詳しい使い方を表示します。
 

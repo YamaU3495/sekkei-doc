@@ -160,6 +160,9 @@ export interface TextBox {
   align: "left" | "center" | "right";
   valign: "top" | "middle" | "bottom";
   wrap: boolean;
+  /** 左右で切る幅（px）。中央揃えの文字が、値のある隣のセル側ではみ出せないときに使う */
+  clipL: number;
+  clipR: number;
 }
 
 export function textBoxes(l: SheetLayout): TextBox[] {
@@ -178,6 +181,8 @@ export function textBoxes(l: SheetLayout): TextBox[] {
     const wrap = st.wrap ?? false;
     let x = rect.x;
     let w = rect.w;
+    let clipL = 0;
+    let clipR = 0;
     const merged = l.mergeAt.has(key(info.row, info.col));
     if (!wrap && !merged && !info.isNumber) {
       const need = measureText(info.text.replace(/\n/g, " "), st) + CELL_PAD * 2;
@@ -201,15 +206,18 @@ export function textBoxes(l: SheetLayout): TextBox[] {
           x -= add;
           w += add;
         } else {
+          // Excelと同じく、文字はセルの中央に置いたまま左右へはみ出す。値のある隣のセル側は切る
           const half = extra / 2;
-          const r = spillRight(half);
-          const lft = spillLeft(half);
-          x -= lft;
-          w += r + lft;
+          const r = Math.min(half, spillRight(half));
+          const lft = Math.min(half, spillLeft(half));
+          x -= half;
+          w += half * 2;
+          clipL = half - lft;
+          clipR = half - r;
         }
       }
     }
-    out.push({ info, x, y: rect.y, w, h: rect.h, align, valign, wrap });
+    out.push({ info, x, y: rect.y, w, h: rect.h, align, valign, wrap, clipL, clipR });
   }
   return out;
 }

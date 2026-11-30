@@ -5,9 +5,12 @@ pub mod address;
 pub mod format;
 pub mod io;
 pub mod ops;
+pub mod paths;
 pub mod show;
 pub mod templates;
 pub mod validate;
+pub mod xlsx_export;
+pub mod xlsx_font;
 pub mod xlsx_import;
 
 pub const FORMAT_PREFIX: &str = "sekkei-doc/";

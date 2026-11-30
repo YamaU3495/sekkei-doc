@@ -325,11 +325,13 @@ fn check_sheet(sh: &Sheet, base_dir: Option<&Path>, r: &mut Report) {
         if !(im.w > 0.0 && im.h > 0.0) {
             r.err("image-size", name, at.clone(), "画像の w と h は 0 より大きい値（px）にしてください".into());
         }
-        if Path::new(&im.src).is_absolute() || im.src.contains("..") {
-            r.err("image-src", name, at.clone(), format!("画像のパス「{}」は、JSONファイルからの相対パスにしてください（.. は使えません）", im.src));
+        if !crate::paths::is_safe_rel(&im.src) {
+            r.err("image-src", name, at.clone(), format!("画像のパス「{}」は、JSONファイルからの「/」区切りの相対パスにしてください（ドライブ名・先頭の / や \\・..・: は使えません）", im.src));
         } else if let Some(dir) = base_dir {
-            if !dir.join(&im.src).is_file() {
-                r.err("image-missing", name, at.clone(), format!("画像ファイル「{}」が見つかりません", im.src));
+            match crate::paths::resolve_asset(dir, &im.src) {
+                None => r.err("image-src", name, at.clone(), format!("画像のパス「{}」が、JSONのフォルダの外を指しています", im.src)),
+                Some(p) if !p.is_file() => r.err("image-missing", name, at.clone(), format!("画像ファイル「{}」が見つかりません", im.src)),
+                Some(_) => {}
             }
         }
     }
@@ -363,11 +365,12 @@ mod tests {
                "cells":{"A1":{"v":"x","s":5},"$B$2":"y","E3":"隠れる"},
                "styles":[{"color":"red","align":"centre"}],
                "merges":["D3:K3","F3:G4","A1"],
-               "images":[{"src":"../x.png","anchor":"B0","w":0,"h":10}]}]}"##,
+               "images":[{"src":"../x.png","anchor":"B0","w":0,"h":10},{"src":"\\Windows\\win.ini","anchor":"B1","w":1,"h":1},{"src":"C:secret.txt","anchor":"B1","w":1,"h":1}]}]}"##,
         );
         for want in ["unknown-key", "style-index", "address", "color", "align", "merge-overlap", "merge-range", "merge-hidden-value", "image-anchor", "image-size", "image-src"] {
             assert!(c.contains(&want), "{want} が見つからない: {c:?}");
         }
+        assert_eq!(c.iter().filter(|x| **x == "image-src").count(), 3, "..・ルートからのパス・ドライブ名付きのパスをすべて拒む");
     }
 
     #[test]
