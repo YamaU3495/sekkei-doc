@@ -1,0 +1,17 @@
+[package]
+name = "sekkei-cli"
+description = "設計書JSONを扱うコマンドラインツール（AI向けの検証・画像出力の入口）"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "sekkei"
+path = "src/main.rs"
+
+[dependencies]
+sekkei-core = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+url = "2"

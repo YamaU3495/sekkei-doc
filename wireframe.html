@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>設計書ジェネレーター ワイヤーフレーム v0.1</title>
+<style>
+  :root{
+    --ink:#222; --sub:#666; --line:#9a9a9a; --soft:#e6e6e6; --bg:#f4f4f4;
+    --note:#d9480f; --ok:#2b8a3e; --warn:#b7791f; --err:#c92a2a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#d9d9d9;color:var(--ink);
+       font-family:"Yu Gothic UI","Meiryo UI","Meiryo",sans-serif;font-size:13px}
+  .page{max-width:1320px;margin:24px auto;padding:0 16px}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
+  .page-head h1{font-size:18px;margin:0}
+  .page-head .meta{color:var(--sub);font-size:12px}
+  .toggle{display:flex;gap:8px;align-items:center;font-size:12px}
+
+  /* ウィンドウ */
+  .win{background:#fff;border:1px solid #777;box-shadow:0 6px 24px rgba(0,0,0,.18);height:780px;display:flex;flex-direction:column}
+  .titlebar{height:32px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;gap:8px;background:#fafafa}
+  .titlebar .ico{width:16px;height:16px;border:1px solid var(--line);background:var(--soft)}
+  .titlebar .t{flex:1}
+  .titlebar .ctl span{display:inline-block;width:36px;text-align:center;color:var(--sub)}
+  .body{flex:1;display:flex;min-height:0}
+
+  /* サイドナビ */
+  nav{width:176px;border-right:1px solid var(--line);background:var(--bg);padding:10px 8px;display:flex;flex-direction:column;gap:4px}
+  nav button{all:unset;cursor:pointer;padding:9px 10px;border:1px solid transparent;display:flex;gap:8px;align-items:center}
+  nav button .i{width:14px;height:14px;border:1px solid var(--line);background:#fff}
+  nav button.on{background:#fff;border-color:var(--line);font-weight:bold}
+  nav .spacer{flex:1}
+  nav .ver{color:var(--sub);font-size:11px;padding:4px 10px}
+
+  main{flex:1;display:flex;flex-direction:column;min-width:0;padding:14px 16px;gap:12px;overflow:auto}
+  .screen{display:none;flex-direction:column;gap:12px;flex:1;min-height:0}
+  .screen.on{display:flex}
+  h2{font-size:15px;margin:0}
+  .muted{color:var(--sub)}
+  .row{display:flex;gap:10px;align-items:center}
+  .grow{flex:1}
+
+  /* 部品 */
+  .box{border:1px solid var(--line);background:#fff;position:relative}
+  .box > .hd{border-bottom:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:8px;background:#fafafa}
+  .box > .hd b{flex:1}
+  .sel,.inp{border:1px solid var(--line);padding:6px 8px;background:#fff;min-width:120px;display:inline-flex;justify-content:space-between;gap:12px}
+  .sel::after{content:"▼";font-size:10px;color:var(--sub)}
+  .btn{border:1px solid var(--line);padding:6px 12px;background:#f7f7f7;display:inline-block;white-space:nowrap}
+  .btn.sm{padding:3px 8px;font-size:12px}
+  .btn.primary{background:#333;color:#fff;border-color:#333;padding:10px 26px;font-weight:bold;font-size:14px}
+  .tag{border:1px solid var(--line);padding:1px 6px;font-size:11px;background:var(--bg)}
+  .ph{background:repeating-linear-gradient(45deg,#f3f3f3 0 8px,#fafafa 8px 16px)}
+
+  /* 生成画面 */
+  .gen-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;flex:1;min-height:0}
+  .code{font-family:Consolas,"BIZ UDGothic",monospace;font-size:12px;line-height:1.6;padding:8px 0;margin:0;white-space:pre;overflow:auto;flex:1}
+  .code .ln{display:inline-block;width:34px;text-align:right;padding-right:10px;color:#aaa;border-right:1px solid var(--soft);margin-right:8px}
+  .code .errline{background:#fff0f0}
+  .col{display:flex;flex-direction:column;min-height:0}
+  .col > .box{display:flex;flex-direction:column;min-height:0}
+  .tabs{display:flex;gap:0}
+  .tabs span{padding:4px 10px;border:1px solid var(--line);border-bottom:none;margin-right:-1px;background:var(--bg);font-size:12px}
+  .tabs span.on{background:#fff;font-weight:bold}
+
+  /* 方眼紙プレビュー */
+  .sheet-wrap{flex:1;overflow:auto;padding:10px;background:#efefef}
+  table.sheet{border-collapse:collapse;background:#fff;font-size:12px}
+  table.sheet td{border:1px solid #bbb;height:22px;width:22px;padding:0 4px;white-space:nowrap}
+  table.sheet .lbl{background:#eee;font-weight:bold}
+  table.sheet .fill{background:#fffbe6}
+  table.sheet .bad{background:#ffe3e3;outline:2px solid var(--err);outline-offset:-2px}
+  table.sheet .ttl{font-size:15px;font-weight:bold;text-align:center;height:30px}
+
+  .valid{max-height:118px;overflow:auto}
+  .valid li{list-style:none;padding:5px 10px;border-bottom:1px solid var(--soft);display:flex;gap:8px;align-items:center;cursor:pointer}
+  .valid ul{margin:0;padding:0}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .d-err{background:var(--err)} .d-warn{background:var(--warn)} .d-ok{background:var(--ok)}
+
+  .footer{display:flex;gap:12px;align-items:center;border:1px solid var(--line);padding:10px 12px;background:#fafafa;position:relative}
+  .toast{border:1px solid var(--ok);background:#ebfbee;padding:6px 10px;display:flex;gap:8px;align-items:center}
+
+  /* 読込画面 */
+  .drop{border:2px dashed var(--line);height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--sub);position:relative}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0}
+
+  /* テンプレート画面 */
+  .tpl-grid{display:grid;grid-template-columns:240px 1fr;gap:12px;flex:1;min-height:0}
+  .list li{list-style:none;padding:8px 10px;border-bottom:1px solid var(--soft)}
+  .list li.on{background:var(--bg);font-weight:bold}
+  .list ul{margin:0;padding:0}
+  table.grid{border-collapse:collapse;width:100%;font-size:12px}
+  table.grid th,table.grid td{border:1px solid var(--soft);padding:5px 8px;text-align:left}
+  table.grid th{background:var(--bg)}
+  .form{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;align-items:center;padding:12px}
+
+  /* 注記 */
+  .n{position:absolute;width:20px;height:20px;border-radius:50%;background:var(--note);color:#fff;font-size:11px;font-weight:bold;
+     display:flex;align-items:center;justify-content:center;z-index:5;box-shadow:0 0 0 2px #fff}
+  .notes{margin-top:14px;background:#fff;border:1px solid #777;padding:12px 16px}
+  .notes h3{margin:0 0 8px;font-size:14px}
+  .notes ol{margin:0;padding-left:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+  .notes li{list-style:none;display:flex;gap:8px;line-height:1.5}
+  .notes li .k{flex:none;width:20px;height:20px;border-radius:50%;background:var(--note);color:#fff;font-size:11px;font-weight:bold;display:flex;align-items:center;justify-content:center}
+  body.hide-notes .n, body.hide-notes .notes{display:none}
+  .note-set{display:none} .note-set.on{display:block}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>設計書ジェネレーター — ワイヤーフレーム</h1>
+      <div class="meta">v0.1 ／ Tauri デスクトップアプリ想定 ／ 左のメニューで画面を切り替えられます</div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="noteToggle" checked> 注記（オレンジの番号）を表示</label>
+  </div>
+
+  <div class="win">
+    <div class="titlebar"><span class="ico"></span><span class="t">設計書ジェネレーター</span><span class="ctl"><span>─</span><span>□</span><span>✕</span></span></div>
+    <div class="body">
+      <nav>
+        <button class="on" data-s="gen"><span class="i"></span>Excel生成</button>
+        <button data-s="read"><span class="i"></span>Excel読込（→JSON）</button>
+        <button data-s="tpl"><span class="i"></span>テンプレート管理</button>
+        <button data-s="hist"><span class="i"></span>生成履歴</button>
+        <div class="spacer"></div>
+        <button data-s="set"><span class="i"></span>設定</button>
+        <div class="ver">v0.1.0</div>
+      </nav>
+
+      <main>
+        <!-- ============ 1. Excel生成 ============ -->
+        <section class="screen on" id="s-gen">
+          <div class="row" style="position:relative">
+            <h2>Excel生成</h2>
+            <span class="grow"></span>
+            <span class="muted">テンプレート</span>
+            <span class="sel" style="min-width:240px">画面設計書（v2.3）</span>
+            <span class="btn">AI用プロンプトをコピー</span>
+            <span class="n" style="right:-6px;top:-10px">2</span>
+            <span class="n" style="right:178px;top:-10px">1</span>
+          </div>
+
+          <div class="gen-grid">
+            <!-- 左：JSON -->
+            <div class="col">
+              <div class="box" style="flex:1">
+                <div class="hd"><b>AI出力（JSON）</b>
+                  <span class="btn sm">貼り付け</span><span class="btn sm">ファイルから</span><span class="btn sm">整形</span><span class="btn sm">クリア</span>
+                </div>
+<pre class="code"><span class="ln">1</span>{
+<span class="ln">2</span>  "画面ID": "SCR-001",
+<span class="ln">3</span>  "画面名": "ログイン",
+<span class="ln">4</span>  "作成者": "山田",
+<span class="ln">5</span>  "作成日": "2026-11-30",
+<span class="ln">6</span>  "概要": "利用者がIDとパスワードで認証する画面",
+<span class="ln">7</span>  "項目": [
+<span class="ln">8</span>    {"No":1,"項目名":"ユーザーID","型":"文字列","桁数":20,"必須":"○"},
+<span class="ln">9</span>    {"No":2,"項目名":"パスワード","型":"文字列","桁数":64,"必須":"○"},
+<span class="errline"><span class="ln">10</span>    {"No":3,"項目名":"ログイン状態保持","型":"真偽値","桁数":1}</span>
+<span class="ln">11</span>    {"No":4,"項目名":"ログイン","型":"ボタン","桁数":"","必須":""}
+<span class="ln">12</span>  ]
+<span class="ln">13</span>}</pre>
+                <span class="n" style="left:-8px;top:40px">3</span>
+              </div>
+              <div class="box valid" style="margin-top:10px">
+                <div class="hd"><b>チェック結果</b><span class="tag">エラー 1</span><span class="tag">警告 1</span></div>
+                <ul>
+                  <li><span class="dot d-err"></span>10行目：区切りの「,」がありません</li>
+                  <li><span class="dot d-warn"></span>項目 No.3：「必須」が未入力です（空欄で出力します）</li>
+                  <li><span class="dot d-ok"></span>必須キー（画面ID・画面名・項目）はそろっています</li>
+                </ul>
+                <span class="n" style="left:-8px;top:6px">4</span>
+              </div>
+            </div>
+
+            <!-- 右：プレビュー -->
+            <div class="col">
+              <div class="box" style="flex:1">
+                <div class="hd"><b>プレビュー</b>
+                  <div class="tabs"><span class="on">方眼紙</span><span>項目一覧</span><span>差込マップ</span></div>
+                  <span class="sel" style="min-width:90px">表紙/画面項目</span>
+                </div>
+                <div class="sheet-wrap">
+                  <table class="sheet">
+                    <tr><td colspan="16" class="ttl">画面設計書</td></tr>
+                    <tr><td colspan="3" class="lbl">画面ID</td><td colspan="5" class="fill">SCR-001</td><td colspan="3" class="lbl">作成者</td><td colspan="5" class="fill">山田</td></tr>
+                    <tr><td colspan="3" class="lbl">画面名</td><td colspan="5" class="fill">ログイン</td><td colspan="3" class="lbl">作成日</td><td colspan="5" class="fill">2026-11-30</td></tr>
+                    <tr><td colspan="3" class="lbl">概要</td><td colspan="13" class="fill">利用者がIDとパスワードで認証する画面</td></tr>
+                    <tr><td colspan="16"></td></tr>
+                    <tr><td colspan="1" class="lbl">No</td><td colspan="5" class="lbl">項目名</td><td colspan="3" class="lbl">型</td><td colspan="2" class="lbl">桁数</td><td colspan="2" class="lbl">必須</td><td colspan="3" class="lbl">備考</td></tr>
+                    <tr><td class="fill">1</td><td colspan="5" class="fill">ユーザーID</td><td colspan="3" class="fill">文字列</td><td colspan="2" class="fill">20</td><td colspan="2" class="fill">○</td><td colspan="3"></td></tr>
+                    <tr><td class="fill">2</td><td colspan="5" class="fill">パスワード</td><td colspan="3" class="fill">文字列</td><td colspan="2" class="fill">64</td><td colspan="2" class="fill">○</td><td colspan="3"></td></tr>
+                    <tr><td class="fill">3</td><td colspan="5" class="fill">ログイン状態保持</td><td colspan="3" class="fill">真偽値</td><td colspan="2" class="fill">1</td><td colspan="2" class="bad"></td><td colspan="3"></td></tr>
+                    <tr><td class="fill">4</td><td colspan="5" class="fill">ログイン</td><td colspan="3" class="fill">ボタン</td><td colspan="2"></td><td colspan="2"></td><td colspan="3"></td></tr>
+                    <tr><td></td><td colspan="5"></td><td colspan="3"></td><td colspan="2"></td><td colspan="2"></td><td colspan="3"></td></tr>
+                    <tr><td colspan="16" class="muted" style="text-align:center">… 表の行はテンプレートの書式をコピーして自動で増やす …</td></tr>
+                  </table>
+                </div>
+                <span class="n" style="right:-8px;top:40px">5</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer">
+            <span class="muted">ファイル名</span><span class="inp" style="min-width:300px">{画面ID}_{画面名}_画面設計書.xlsx</span>
+            <span class="muted">保存先</span><span class="inp grow">C:\Users\…\OneDrive - 〇〇株式会社\設計書\画面</span><span class="btn">参照</span>
+            <label class="muted"><input type="checkbox"> 上書きを許可</label>
+            <span class="btn primary" style="opacity:.45">Excelを生成</span>
+            <span class="n" style="left:-8px;top:-8px">6</span>
+            <span class="n" style="right:-8px;top:-8px">7</span>
+          </div>
+          <div class="row">
+            <div class="toast"><span class="dot d-ok"></span>生成しました：SCR-001_ログイン_画面設計書.xlsx（0.12秒） <span class="btn sm">開く</span><span class="btn sm">フォルダを開く</span></div>
+            <span class="muted">← 生成成功時の表示例（エラーが残っている間は［Excelを生成］を押せない）</span>
+          </div>
+        </section>
+
+        <!-- ============ 2. Excel読込 ============ -->
+        <section class="screen" id="s-read">
+          <h2>Excel読込（既存の設計書 → JSON）</h2>
+          <div class="drop ph">
+            <div style="font-size:15px">ここに .xlsx をドラッグ＆ドロップ</div>
+            <div>または <span class="btn sm">ファイルを選択</span>（複数可）</div>
+            <span class="n" style="left:-8px;top:-8px">1</span>
+          </div>
+          <div class="row" style="position:relative">
+            <span class="muted">判定されたテンプレート</span><span class="sel" style="min-width:220px">画面設計書（v2.3）</span>
+            <span class="muted">対象シート</span><span class="sel">すべて</span>
+            <span class="grow"></span><span class="muted">読込時間 0.03秒</span>
+            <span class="n" style="left:-8px;top:-8px">2</span>
+          </div>
+          <div class="two">
+            <div class="box" style="display:flex;flex-direction:column">
+              <div class="hd"><b>読み込んだファイル</b></div>
+              <table class="grid">
+                <tr><th>ファイル</th><th>テンプレート</th><th>状態</th></tr>
+                <tr><td>SCR-001_ログイン_画面設計書.xlsx</td><td>画面設計書 v2.3</td><td><span class="dot d-ok"></span> OK</td></tr>
+                <tr><td>SCR-002_メニュー_画面設計書.xlsx</td><td>画面設計書 v2.3</td><td><span class="dot d-ok"></span> OK</td></tr>
+                <tr><td>旧_受注一覧.xlsx</td><td>判定できません</td><td><span class="dot d-warn"></span> 手動で選択</td></tr>
+              </table>
+            </div>
+            <div class="box" style="display:flex;flex-direction:column">
+              <div class="hd"><b>JSON</b><span class="btn sm">コピー</span><span class="btn sm">AI用の指示を付けてコピー</span><span class="btn sm">保存</span><span class="btn sm">→ 生成画面へ送る</span></div>
+<pre class="code"><span class="ln">1</span>{
+<span class="ln">2</span>  "画面ID": "SCR-001",
+<span class="ln">3</span>  "画面名": "ログイン",
+<span class="ln">4</span>  "項目": [ … ]
+<span class="ln">5</span>}</pre>
+              <span class="n" style="right:-8px;top:-8px">3</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 3. テンプレート管理 ============ -->
+        <section class="screen" id="s-tpl">
+          <h2>テンプレート管理</h2>
+          <div class="tpl-grid">
+            <div class="box list">
+              <div class="hd"><b>テンプレート</b><span class="btn sm">＋追加</span></div>
+              <ul>
+                <li class="on">画面設計書 v2.3</li>
+                <li>テーブル定義書 v1.8</li>
+                <li>API設計書 v1.0</li>
+                <li>バッチ設計書 v1.1</li>
+              </ul>
+              <span class="n" style="left:-8px;top:-8px">1</span>
+            </div>
+            <div class="col" style="gap:12px">
+              <div class="box">
+                <div class="hd"><b>基本情報</b></div>
+                <div class="form">
+                  <span class="muted">名前</span><span class="inp">画面設計書</span>
+                  <span class="muted">元ファイル</span><div class="row"><span class="inp grow">\\…\OneDrive\テンプレート\画面設計書_v2.3.xlsx</span><span class="btn sm">変更</span></div>
+                  <span class="muted">ファイル名規則</span><span class="inp">{画面ID}_{画面名}_画面設計書.xlsx</span>
+                </div>
+              </div>
+              <div class="box" style="flex:1">
+                <div class="hd"><b>差込マップ（JSONのキー → セル）</b><span class="btn sm">＋単一値</span><span class="btn sm">＋表</span><span class="btn sm">テンプレートから自動検出</span></div>
+                <table class="grid">
+                  <tr><th>JSONキー</th><th>種類</th><th>シート</th><th>セル / 開始行</th><th>列の割当</th><th>必須</th></tr>
+                  <tr><td>画面ID</td><td>単一値</td><td>表紙</td><td>D3</td><td>—</td><td>○</td></tr>
+                  <tr><td>画面名</td><td>単一値</td><td>表紙</td><td>D4</td><td>—</td><td>○</td></tr>
+                  <tr><td>作成者</td><td>単一値</td><td>表紙</td><td>L3</td><td>—</td><td></td></tr>
+                  <tr><td>項目</td><td>表</td><td>画面項目</td><td>開始 10行目 ／ 最大 200行</td><td>No→B, 項目名→C, 型→H, 桁数→K, 必須→M, 備考→O</td><td>○</td></tr>
+                </table>
+                <span class="n" style="left:-8px;top:-8px">2</span>
+                <span class="n" style="right:120px;top:-8px">3</span>
+              </div>
+              <div class="box">
+                <div class="hd"><b>AI用プロンプト（自動生成・編集可）</b></div>
+                <div class="code ph" style="padding:10px;height:70px;white-space:normal">次の JSON 形式だけを出力してください。キー：画面ID(必須), 画面名(必須), 作成者, … 項目[]: No, 項目名, 型(文字列|数値|日付|真偽値|ボタン), …</div>
+                <span class="n" style="left:-8px;top:-8px">4</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 4. 生成履歴 ============ -->
+        <section class="screen" id="s-hist">
+          <h2>生成履歴</h2>
+          <div class="row"><span class="inp grow">🔍 ファイル名・画面IDで検索</span><span class="sel">すべてのテンプレート</span></div>
+          <div class="box" style="position:relative">
+            <table class="grid">
+              <tr><th>日時</th><th>テンプレート</th><th>出力ファイル</th><th>時間</th><th></th></tr>
+              <tr><td>2026-11-30 14:02</td><td>画面設計書</td><td>SCR-001_ログイン_画面設計書.xlsx</td><td>0.12秒</td><td><span class="btn sm">開く</span> <span class="btn sm">JSONを再利用</span></td></tr>
+              <tr><td>2026-11-30 13:47</td><td>テーブル定義書</td><td>TBL-012_受注明細_テーブル定義書.xlsx</td><td>0.09秒</td><td><span class="btn sm">開く</span> <span class="btn sm">JSONを再利用</span></td></tr>
+              <tr><td>2026-11-29 18:20</td><td>画面設計書</td><td>SCR-002_メニュー_画面設計書.xlsx</td><td>0.11秒</td><td><span class="btn sm">開く</span> <span class="btn sm">JSONを再利用</span></td></tr>
+            </table>
+            <span class="n" style="right:-8px;top:-8px">1</span>
+          </div>
+        </section>
+
+        <!-- ============ 5. 設定 ============ -->
+        <section class="screen" id="s-set">
+          <h2>設定</h2>
+          <div class="box" style="max-width:720px;position:relative">
+            <div class="form">
+              <span class="muted">既定の保存先</span><div class="row"><span class="inp grow">C:\Users\…\OneDrive - 〇〇株式会社\設計書</span><span class="btn sm">参照</span></div>
+              <span class="muted">テンプレート置き場</span><div class="row"><span class="inp grow">C:\Users\…\OneDrive - 〇〇株式会社\設計書\テンプレート</span><span class="btn sm">参照</span></div>
+              <span class="muted">同名ファイル</span><span class="sel">連番を付けて保存</span>
+              <span class="muted">生成後の動作</span><span class="sel">何もしない</span>
+              <span class="muted">表示</span><span class="sel">ライト</span>
+            </div>
+            <span class="n" style="right:-8px;top:-8px">1</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 注記 -->
+  <div class="notes">
+    <div class="note-set on" data-s="gen"><h3>注記：Excel生成</h3><ol>
+      <li><span class="k">1</span>テンプレートを選ぶと、プレビュー・チェック内容・ファイル名規則が切り替わる。</li>
+      <li><span class="k">2</span>選んだテンプレート用の「JSONで出力して」という指示文をコピーする。ChatGPTやClaudeなどに貼るだけで、形式のそろった出力を得られる。</li>
+      <li><span class="k">3</span>AIの出力を貼り付ける欄。前後の余分な文章や ```json の囲みは自動で取り除く。エラーのある行は赤く表示する。</li>
+      <li><span class="k">4</span>入力すると自動でチェックする。項目をクリックすると、その行とプレビューのセルへ移動する。エラーが残っている間は生成できない。</li>
+      <li><span class="k">5</span>差し込み後の見た目を表示する（黄色は差し込むセル、赤は問題のあるセル）。「項目一覧」タブでは表形式で、「差込マップ」タブではキーとセルの対応を確認できる。</li>
+      <li><span class="k">6</span>ファイル名は {キー} で自動生成する。保存先にはOneDriveの同期フォルダを指定できる（生成するのは新規ファイルなので、共同編集と競合しない）。</li>
+      <li><span class="k">7</span>RustでテンプレートのXMLを直接書き換えて生成する。シェイプ・書式・入力規則はそのまま残る。</li>
+    </ol></div>
+    <div class="note-set" data-s="read"><h3>注記：Excel読込</h3><ol>
+      <li><span class="k">1</span>既存の設計書を読み込む（Rustのcalamineで高速に読む）。複数ファイルをまとめて扱える。</li>
+      <li><span class="k">2</span>シートの構成やセルの見出しからテンプレートを自動で判定する。判定できない場合は手動で選ぶ。</li>
+      <li><span class="k">3</span>差込マップを逆に使ってJSONにする。AIに「この設計書を修正して」と渡し、戻ってきたJSONを生成画面で新しい版のExcelにする、という使い方を想定。</li>
+    </ol></div>
+    <div class="note-set" data-s="tpl"><h3>注記：テンプレート管理</h3><ol>
+      <li><span class="k">1</span>テンプレートの一覧。設定はJSONファイルで保存し、OneDriveに置けばチームで共有できる。</li>
+      <li><span class="k">2</span>「単一値」は1つのセルに入れる値、「表」は行が増える表。表の行はテンプレートの書式付き行をコピーして増やす。</li>
+      <li><span class="k">3</span>自動検出：テンプレートに {{画面名}} のような目印セルや「名前付き範囲」があれば、マップを自動で作る。</li>
+      <li><span class="k">4</span>差込マップから、AIへの指示文（JSONの形式説明）を自動で作る。必要に応じて編集できる。</li>
+    </ol></div>
+    <div class="note-set" data-s="hist"><h3>注記：生成履歴</h3><ol>
+      <li><span class="k">1</span>生成時のJSONも保存しておき、「JSONを再利用」で生成画面に戻して少し直して再生成できる。</li>
+    </ol></div>
+    <div class="note-set" data-s="set"><h3>注記：設定</h3><ol>
+      <li><span class="k">1</span>保存先やテンプレート置き場を設定する。OneDriveの同期フォルダを指定する想定。</li>
+    </ol></div>
+  </div>
+</div>
+
+<script>
+  const navs = document.querySelectorAll('nav button[data-s]');
+  navs.forEach(b => b.addEventListener('click', () => {
+    navs.forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
+    document.querySelectorAll('.note-set').forEach(s => s.classList.toggle('on', s.dataset.s === b.dataset.s));
+  }));
+  document.getElementById('noteToggle').addEventListener('change', e =>
+    document.body.classList.toggle('hide-notes', !e.target.checked));
+</script>
+</body>
+</html>

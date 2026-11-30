@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>設計書ビューアー ワイヤーフレーム v0.3</title>
+<style>
+  :root{
+    --ink:#222; --sub:#666; --line:#9a9a9a; --soft:#e4e4e4; --bg:#f4f4f4;
+    --note:#d9480f; --ok:#2b8a3e; --warn:#c77700; --err:#c92a2a; --info:#1c6dd0; --xl:#217346;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#d9d9d9;color:var(--ink);
+       font-family:"Yu Gothic UI","Meiryo UI","Meiryo",sans-serif;font-size:13px}
+  .page{max-width:1360px;margin:24px auto;padding:0 16px}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
+  .page-head h1{font-size:18px;margin:0}
+  .page-head .meta{color:var(--sub);font-size:12px;margin-top:2px}
+  .toggle{display:flex;gap:6px;align-items:center;font-size:12px}
+  .rel{position:relative}
+
+  .win{background:#fff;border:1px solid #777;box-shadow:0 6px 24px rgba(0,0,0,.18);height:800px;display:flex;flex-direction:column}
+  .titlebar{height:30px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;gap:8px;background:#fafafa;flex:none}
+  .titlebar .t{flex:1}
+  .titlebar .ctl span{display:inline-block;width:34px;text-align:center;color:var(--sub)}
+
+  /* ツールバー */
+  .toolbar{height:42px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 10px;flex:none}
+  .btn{border:1px solid var(--line);padding:4px 10px;background:#f7f7f7;cursor:pointer;white-space:nowrap;user-select:none;font:inherit}
+  .btn:hover{background:#ececec}
+  .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+  .grow{flex:1}
+  select{font:inherit;padding:3px 6px;border:1px solid var(--line);background:#fff}
+  .muted{color:var(--sub)}
+
+  .body{flex:1;display:flex;min-height:0}
+
+  /* ファイルツリー */
+  .cnt-chip{font-size:10px;color:var(--xl);border:1px solid #b9d7c3;background:#eef7f1;padding:0 4px;border-radius:3px;flex:none}
+  aside.tree{width:310px;border-right:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;flex:none}
+  .pane-hd{padding:7px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;font-weight:bold;background:#ededed}
+  .pane-hd .grow{font-weight:normal}
+  .tree-body{flex:1;overflow:auto;padding:4px 0}
+  .ti{display:flex;align-items:center;gap:6px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+  .ti:hover{background:#e6e6e6}
+  .ti.active{background:#dbe7f7}
+  .ti .nm{overflow:hidden;text-overflow:ellipsis;flex:1}
+  .ti.other{color:#9a9a9a}
+  .fi{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:10px;border:1px solid var(--line);background:#fff;color:var(--sub)}
+  .fi.app{background:var(--xl);border-color:var(--xl);color:#fff;font-size:11px}
+  .fi.dir{border:none;background:none;font-size:11px;width:12px}
+  .badge{font-size:10px;padding:0 5px;border:1px solid;border-radius:8px;flex:none}
+  .st-未確認{color:var(--warn);border-color:var(--warn)}
+  .st-確認中{color:var(--info);border-color:var(--info)}
+  .st-確認済{color:var(--ok);border-color:var(--ok)}
+  .dirty{color:var(--info);font-size:10px}
+  .legend{border-top:1px solid var(--line);padding:8px 10px;font-size:11px;color:var(--sub);display:grid;gap:4px}
+  .legend div{display:flex;align-items:center;gap:6px}
+
+  /* メイン */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .ftabs{display:flex;border-bottom:1px solid var(--line);background:var(--bg);height:32px;flex:none}
+  .ftab{padding:0 12px;display:flex;align-items:center;gap:6px;border-right:1px solid var(--line);cursor:pointer;color:var(--sub)}
+  .ftab.on{background:#fff;color:var(--ink);border-bottom:2px solid var(--xl);font-weight:bold}
+  .ftab .x{color:#aaa;font-weight:normal}
+  .fx{display:flex;align-items:center;border-bottom:1px solid var(--line);height:30px;flex:none}
+  .fx .name{width:200px;border-right:1px solid var(--line);padding:0 8px;height:100%;display:flex;align-items:center;font-family:Consolas,monospace;font-size:12px;color:var(--sub)}
+  .fx .f{width:30px;text-align:center;color:var(--sub);font-style:italic;border-right:1px solid var(--line)}
+  .fx input{flex:1;border:none;outline:none;padding:0 8px;font:inherit;height:100%}
+
+  .work{flex:1;display:flex;min-height:0}
+  .sheet-area{flex:1;overflow:auto;background:#fff;position:relative}
+  table.sheet{border-collapse:collapse;table-layout:fixed;font-size:12px}
+  table.sheet col{width:26px}
+  table.sheet col.rn{width:34px}
+  table.sheet th{background:#f3f3f3;color:#777;font-weight:normal;border:1px solid #d6d6d6;height:20px;font-size:11px;position:sticky;top:0;z-index:2}
+  table.sheet th.rn{position:sticky;left:0;z-index:1;top:auto}
+  table.sheet thead th.rn{z-index:3;top:0}
+  table.sheet td{border:1px solid #ececec;height:24px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+  table.sheet td.lbl,table.sheet td.v,table.sheet td.hdr{border:1px solid #7d7d7d}
+  table.sheet td.lbl,table.sheet td.hdr{background:#e9eef4;font-weight:bold}
+  table.sheet td.hdr{text-align:center}
+  table.sheet td.ttl{font-size:16px;font-weight:bold;text-align:center;height:36px;border:none}
+  table.sheet td.v{background:#fff;cursor:text}
+  table.sheet td.v.ro{background:#f6f6f6;color:#555;cursor:default}
+  table.sheet td.v.tall{height:60px;vertical-align:top;white-space:normal;padding-top:3px}
+  table.sheet td.v:focus{outline:2px solid var(--xl);outline-offset:-2px;white-space:normal;overflow:visible}
+  table.sheet td.v.err{background:#fff0f0}
+  table.sheet td.v.err::after{content:"!";position:absolute;right:3px;top:3px;font-size:10px;color:#fff;background:var(--err);width:12px;height:12px;border-radius:50%;text-align:center;line-height:12px}
+  table.sheet td.v.edited::before{content:"";position:absolute;left:0;top:0;border-top:7px solid var(--info);border-right:7px solid transparent}
+  table.sheet td.v.opt{padding-right:14px}
+  table.sheet td.v.opt:focus::after{content:"▾";position:absolute;right:3px;top:4px;color:var(--sub)}
+  table.sheet td.addrow{border:1px dashed #b5b5b5;color:var(--sub);text-align:center;cursor:pointer}
+  table.sheet td.addrow:hover{background:#f3f7f3;color:var(--xl)}
+  .ctx{position:fixed;display:none;background:#fff;border:1px solid #999;box-shadow:0 4px 14px rgba(0,0,0,.2);min-width:210px;padding:4px 0;z-index:50;font-size:12px}
+  .ctx div{padding:6px 14px;display:flex;justify-content:space-between;gap:20px;cursor:pointer}
+  .ctx div:hover{background:#e8f0e9}
+  .ctx div span{color:#888}
+  .ctx hr{border:none;border-top:1px solid #ddd;margin:4px 0}
+  /* 要確認（AIが判断に迷ったセル） */
+  table.sheet td.v.unsure{background:#fff6d6;box-shadow:inset 0 0 0 1px var(--warn)}
+  .d-warn{background:var(--warn)}
+  .li .ok{margin-left:auto;flex:none;font-size:11px;padding:0 6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .li .ok:hover{background:#eef7f1;border-color:var(--ok);color:var(--ok)}
+  .reason{color:var(--sub);font-size:11px}
+  .fx .src{padding:0 10px;color:var(--warn);font-size:11px;border-left:1px solid var(--line);height:100%;display:flex;align-items:center;white-space:nowrap}
+  .fx .src:empty{display:none}
+
+  /* ツリー：変換できるExcel */
+  .ti.xl{color:#444}
+  .fi.xl{background:#fff;border-color:var(--xl);color:var(--xl);font-weight:bold}
+
+  /* 変換ダイアログ */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:60}
+  .modal{background:#fff;width:1040px;max-height:92vh;display:flex;flex-direction:column;border:1px solid #666;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .modal-hd{padding:10px 14px;border-bottom:1px solid var(--line);font-weight:bold;display:flex;align-items:center;gap:8px;background:#fafafa}
+  .modal-bd{display:grid;grid-template-columns:1.35fr 1fr;min-height:0;flex:1}
+  .modal-bd > div{min-height:0;overflow:auto}
+  .modal-ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;background:#fafafa}
+  .src-pane{background:#efefef;border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .src-pane .cap{padding:6px 10px;font-size:12px;color:var(--sub);border-bottom:1px solid var(--line);background:#f7f7f7}
+  .src-pane .wrap{padding:10px;overflow:auto;flex:1}
+  table.sheet.mini td{cursor:default}
+  .cfg{padding:12px 14px;display:grid;grid-template-columns:96px 1fr;gap:10px 10px;align-items:start;font-size:12px}
+  .cfg > span:nth-child(odd){color:var(--sub);padding-top:4px}
+  .cfg label{display:flex;gap:6px;align-items:center}
+  .send{background:#f6f8fa;border:1px solid var(--soft);padding:8px;line-height:1.6}
+  .steps{margin:0;padding:0 14px 12px 14px;list-style:none;font-size:12px;display:grid;gap:6px}
+  .steps li{display:flex;gap:8px;align-items:center;color:#aaa}
+  .steps li .ic{width:16px;text-align:center}
+  .steps li.doing{color:var(--ink);font-weight:bold}
+  .steps li.done{color:var(--ink)}
+  .steps li .tm{margin-left:auto;color:var(--sub);font-weight:normal}
+  .btn.primary{background:var(--xl);border-color:var(--xl);color:#fff;font-weight:bold}
+  .btn[disabled]{opacity:.5;pointer-events:none}
+  pre.json{margin:0;padding:12px 16px;font-family:Consolas,"BIZ UDGothic",monospace;font-size:12px;line-height:1.6;color:#333}
+
+  .stabs{display:flex;border-top:1px solid var(--line);background:var(--bg);height:28px;flex:none;align-items:stretch;padding-left:8px}
+  .stab{padding:0 14px;display:flex;align-items:center;cursor:pointer;border-right:1px solid var(--line);color:var(--sub)}
+  .stab.on{background:#fff;color:var(--xl);font-weight:bold;border-bottom:2px solid var(--xl)}
+  .stab.code{font-family:Consolas,monospace;font-size:12px}
+
+  /* 右パネル */
+  aside.side{width:260px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#fcfcfc;flex:none;overflow:auto}
+  .sec{border-bottom:1px solid var(--soft);padding:8px 10px}
+  .sec h4{margin:0 0 6px;font-size:12px;display:flex;align-items:center;gap:6px}
+  .kv{display:grid;grid-template-columns:72px 1fr;gap:3px 6px;font-size:12px}
+  .kv span:nth-child(odd){color:var(--sub)}
+  .li{padding:4px 6px;font-size:12px;cursor:pointer;display:flex;gap:6px;align-items:flex-start;border-radius:3px}
+  .li:hover{background:#eef2f7}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;margin-top:4px}
+  .d-err{background:var(--err)} .d-info{background:var(--info)} .d-ok{background:var(--ok)}
+  .old{color:#999;text-decoration:line-through}
+  .cnt{font-weight:normal;font-size:11px;color:var(--sub)}
+
+  .pathcopy{cursor:pointer;border-bottom:1px dotted rgba(255,255,255,.6)}
+  .pathcopy:hover{background:rgba(255,255,255,.15)}
+  .statusbar{height:24px;border-top:1px solid var(--line);background:var(--xl);color:#fff;display:flex;align-items:center;gap:16px;padding:0 10px;font-size:12px;flex:none}
+
+  /* 注記 */
+  .n{position:absolute;width:20px;height:20px;border-radius:50%;background:var(--note);color:#fff;font-size:11px;font-weight:bold;
+     display:flex;align-items:center;justify-content:center;z-index:20;box-shadow:0 0 0 2px #fff;pointer-events:none}
+  .notes{margin-top:14px;background:#fff;border:1px solid #777;padding:12px 16px}
+  .notes h3{margin:0 0 8px;font-size:14px}
+  .notes ol{margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+  .notes li{list-style:none;display:flex;gap:8px;line-height:1.55}
+  .notes li .k{flex:none;width:20px;height:20px;border-radius:50%;background:var(--note);color:#fff;font-size:11px;font-weight:bold;display:flex;align-items:center;justify-content:center}
+  body.hide-notes .n, body.hide-notes .notes{display:none}
+  code{background:#f1f1f1;padding:0 4px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h1>設計書ビューアー／エディター — ワイヤーフレーム v0.3</h1>
+      <div class="meta">ツリーのファイルをクリックすると開きます。セルは直接編集できます。<b>「旧_SCR-003_受注登録画面.xlsx」を右クリック →「設計書JSONに変換…」</b>で変換の流れを試せます（動作するモックです）。</div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="noteToggle" checked> 注記を表示</label>
+  </div>
+
+  <div class="win">
+    <div class="titlebar"><span class="t">設計書ビューアー</span><span class="ctl"><span>─</span><span>□</span><span>✕</span></span></div>
+
+    <div class="toolbar rel">
+      <span class="btn" id="bSave">💾 保存</span>
+      <span class="btn">↶</span><span class="btn">↷</span>
+      <span class="sep"></span>
+      <label class="toggle"><input type="checkbox" id="showChanges" checked> 変更箇所を表示</label>
+      <span class="grow"></span>
+      <span class="muted">状態</span>
+      <select id="statusSel"><option>未確認</option><option>確認中</option><option>確認済</option></select>
+      <span class="sep"></span>
+      <span class="btn" id="bExport">Excelに出力</span>
+      <span class="btn" id="bSettings" title="設定">⚙</span>
+      <span class="n" style="left:6px;top:-8px">3</span>
+      <span class="n" style="right:176px;top:-8px">4</span>
+    </div>
+
+    <div class="body">
+      <aside class="tree rel">
+        <div class="pane-hd">エクスプローラー<span class="grow"></span><label class="toggle" style="font-weight:normal"><input type="checkbox" id="onlyApp"> 設計書のみ</label></div>
+        <div class="tree-body" id="tree"></div>
+        <div class="legend">
+          <div><span class="fi app">▦</span>設計書JSON（このアプリで開ける）</div>
+          <div><span class="badge st-未確認">未確認</span><span class="badge st-確認中">確認中</span><span class="badge st-確認済">確認済</span></div>
+          <div><span class="dirty">●</span>未保存の変更あり</div>
+        </div>
+        <span class="n" style="right:-10px;top:40px">1</span>
+      </aside>
+
+      <div class="main">
+        <div class="ftabs rel" id="ftabs"></div>
+        <div class="fx rel">
+          <div class="name" id="fxName">—</div><div class="f">fx</div>
+          <input id="fxInput" placeholder="セルを選択してください">
+          <div class="src" id="fxSrc"></div>
+          <span class="n" style="left:-8px;top:4px">5</span>
+          <span class="n" style="right:4px;top:4px">13</span>
+        </div>
+        <div class="work">
+          <div class="sheet-area" id="sheet"></div>
+          <aside class="side rel" id="side"></aside>
+        </div>
+        <div class="stabs rel" id="stabs"></div>
+      </div>
+    </div>
+    <div class="statusbar" id="statusbar"></div>
+  </div>
+  <div class="ctx" id="ctx">
+    <div data-act="above">上に行を挿入<span>Ctrl + +</span></div>
+    <div data-act="below">下に行を挿入</div>
+    <div data-act="del">行を削除<span>Ctrl + -</span></div>
+    <hr>
+    <div data-act="clear">数式と値のクリア<span>Delete</span></div>
+  </div>
+  <div class="ctx" id="tctx">
+    <div data-tact="conv"><b>設計書JSONに変換…</b></div>
+    <div data-tact="open">Excelで開く</div>
+    <hr>
+    <div data-tact="path">パスのコピー</div>
+  </div>
+
+  <!-- ===== Excel → 設計書JSON 変換ダイアログ ===== -->
+  <div class="modal-bg" id="modal">
+    <div class="modal">
+      <div class="modal-hd">Excelから設計書JSONに変換<span class="grow"></span><span class="btn" id="cvClose">✕</span></div>
+      <div class="modal-bd">
+        <div class="src-pane rel">
+          <div class="cap">変換元（読み取り専用）：<b id="cvName"></b>　シート「画面仕様」</div>
+          <div class="wrap" id="cvPreview"></div>
+          <span class="n" style="left:6px;top:6px">10</span>
+        </div>
+        <div class="rel" style="display:flex;flex-direction:column">
+          <div class="cfg">
+            <span>対象シート</span>
+            <div style="display:grid;gap:4px">
+              <label><input type="checkbox" checked> 画面仕様</label>
+              <label class="muted"><input type="checkbox" disabled> 画面イメージ（画像のみのため対象外）</label>
+            </div>
+            <span>テンプレート</span>
+            <div><select id="cvTpl" style="width:100%"><option>自動判定（推奨）</option><option>画面設計書 v2.3</option><option>テーブル定義書 v1.8</option></select>
+              <div class="muted" id="cvTplResult" style="margin-top:4px"></div></div>
+            <span>AI</span>
+            <div><select style="width:100%"><option>Claude（Anthropic）</option><option disabled>Microsoft Copilot（対応予定）</option></select></div>
+            <span>保存先</span>
+            <div><div id="cvDest"></div><div class="muted">ファイル名は画面IDから自動で付けます</div></div>
+            <span>送信内容</span>
+            <div class="send">セルの<b>値と位置だけ</b>を送ります（約 2,800 トークン）。<br>書式・画像・図形・非表示シートは送りません。<br><a href="#" onclick="return false">送信内容を確認</a></div>
+          </div>
+          <ol class="steps" id="cvSteps"></ol>
+          <span class="n" style="left:-10px;top:8px">11</span>
+          <span class="n" style="left:-10px;bottom:8px">12</span>
+        </div>
+      </div>
+      <div class="modal-ft">
+        <span class="muted" id="cvMsg">変換結果は「未確認」の状態で開きます。AIが判断に迷った箇所は黄色で表示します。</span>
+        <span class="grow"></span>
+        <span class="btn" id="cvCancel">キャンセル</span>
+        <span class="btn primary" id="cvRun">変換</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h3>注記</h3>
+    <ol>
+      <li><span class="k">1</span><div><b>ファイルツリー</b>：PC配下のローカルディスク（C: など）だけを表示する。デスクトップなどの特殊フォルダやネットワークドライブは表示しない。フォルダは開いたときに中身を読み込む。設計書JSONを含むフォルダには件数（▦ 3）を表示する。中身に <code>"$template": "画面設計書@2.3"</code> を持つJSONを「設計書JSON」と判断し、緑のアイコンとレビュー状態のバッジを付ける。それ以外のファイルは灰色で表示し、「設計書のみ」で隠せる。</div></li>
+      <li><span class="k">2</span><div><b>ファイルタブ</b>：複数のファイルを開いて切り替えられる。未保存の変更があるファイルには ● を付ける。</div></li>
+      <li><span class="k">3</span><div><b>編集操作</b>：保存（JSONに書き戻す）、元に戻す。行の挿入・削除はツールバーには置かず、Excelと同じく右クリックメニューとショートカット（Ctrl + + ／ Ctrl + -）で行う。「変更箇所を表示」をオンにすると、受け取った時点（AIが生成した直後）から変わったセルの左上に青い印を付ける。</div></li>
+      <li><span class="k">4</span><div><b>レビュー状態</b>：未確認 → 確認中 → 確認済。状態はJSONに保存し、ツリーのバッジに反映する。「Excelに出力」は配布や提出用の補助機能として、目立たない位置に置く。</div></li>
+      <li><span class="k">5</span><div><b>数式バー風の入力欄</b>：選んだセルのキー（例：<code>項目.2.型</code>）と値を表示する。長い文章もここで編集できる。</div></li>
+      <li><span class="k">6</span><div><b>Excel風の入力画面（メイン）</b>：テンプレートの方眼紙レイアウトを再現し、セルを直接編集できる。必須セルが空欄なら赤く表示する。「型」のような選択肢のある項目はドロップダウンにする。表の下には罫線付きの空行を並べておき、Excelと同じく空行に入力すればそのまま行が増える（No は自動で採番）。途中に入れたいときは右クリックの「上に行を挿入」を使う。すべて空欄の行はチェックの対象外で、保存時に末尾の空行はJSONに残さない。</div></li>
+      <li><span class="k">7</span><div><b>シートタブ</b>：テンプレートのシート構成（表紙、画面項目など）を、Excelと同じ下部のタブで切り替える。右端の <code>{ } JSON</code> で元データを確認できる（読み取り専用）。</div></li>
+      <li><span class="k">8</span><div><b>確認パネル</b>：ファイル情報、チェック結果（必須の空欄など）、変更箇所（元の値 → 今の値）を表示する。項目をクリックすると該当セルへ移動する。AIで生成したことは、ここに小さく記録するだけにとどめる。</div></li>
+      <li><span class="k">9</span><div><b>ステータスバー</b>：ファイルのパス、テンプレート、エラー件数、保存状態を表示する。パスをクリックするとクリップボードにコピーする。</div></li>
+      <li><span class="k">10</span><div><b>変換ダイアログ（変換元）</b>：ツリーの .xlsx を右クリックして「設計書JSONに変換…」を選ぶ（ダブルクリックでも可）。左に元のExcelを読み取り専用で表示する。見出しの名前や列の構成がテンプレートと違っていても（例：「画面番号」→ 画面ID、「必須」列がなく備考に書かれている）、AIが対応付ける。</div></li>
+      <li><span class="k">11</span><div><b>変換の設定</b>：テンプレートは自動判定か手動で選ぶ。AIはClaudeから始め、将来Copilotを追加できるよう切り替え式にする。送信するのはセルの値と位置だけで、書式・画像・図形は送らない。送る内容は事前に確認できる。</div></li>
+      <li><span class="k">12</span><div><b>進行状況</b>：① 読み込み（Rust）→ ② セルの抽出 → ③ AIで変換 → ④ 形式チェック。AIの出力はテンプレートから作ったJSONスキーマに沿わせ、最後にアプリ側でも検証する。終わると「未確認」の状態で開く。</div></li>
+      <li><span class="k">13</span><div><b>変換結果の確認</b>：AIが判断に迷った箇所は、セルを黄色で表示し、右パネルの「要確認」に理由を出す。修正するか「OK」を押すと消える。セルを選ぶと、数式バーの右に変換元のセル（例：<code>画面仕様!M10</code>）を表示する。これらの情報はJSONの <code>$meta</code> に保存する。</div></li>
+    </ol>
+  </div>
+</div>
+
+<script>
+/* ===== テンプレート定義（差込マップ相当） ===== */
+const TPL = {
+  screen: { label:'画面設計書', ver:'2.3', sheets:[
+    { name:'表紙', rows:[
+      [{span:30,title:'画面設計書'}],
+      [{span:4,label:'システム名'},{span:11,key:'システム名'},{span:4,label:'作成者'},{span:11,key:'作成者'}],
+      [{span:4,label:'画面ID'},{span:11,key:'画面ID',req:1},{span:4,label:'作成日'},{span:11,key:'作成日'}],
+      [{span:4,label:'画面名'},{span:11,key:'画面名',req:1},{span:4,label:'更新日'},{span:11,key:'更新日'}],
+      [{span:30}],
+      [{span:4,label:'概要'},{span:26,key:'概要',tall:1}],
+      [{span:30}],
+      [{span:30,label:'変更履歴'}],
+      {table:'変更履歴', cols:[{key:'版',span:3},{key:'日付',span:5},{key:'内容',span:16},{key:'担当',span:6}]}
+    ]},
+    { name:'画面項目', rows:[
+      [{span:30,title:'画面項目定義'}],
+      [{span:4,label:'画面ID'},{span:6,key:'画面ID',ro:1},{span:4,label:'画面名'},{span:16,key:'画面名',ro:1}],
+      [{span:30}],
+      {table:'項目', cols:[{key:'No',span:2},{key:'項目名',span:7,req:1},{key:'型',span:4,req:1,opt:1},{key:'桁数',span:3},{key:'必須',span:2,req:1,opt:1},{key:'初期値',span:4},{key:'備考',span:8}]}
+    ]}
+  ]},
+  table: { label:'テーブル定義書', ver:'1.8', sheets:[
+    { name:'テーブル定義', rows:[
+      [{span:30,title:'テーブル定義書'}],
+      [{span:4,label:'テーブルID'},{span:6,key:'テーブルID',req:1},{span:4,label:'物理名'},{span:16,key:'物理名',req:1}],
+      [{span:4,label:'論理名'},{span:26,key:'論理名',req:1}],
+      [{span:30}],
+      {table:'カラム', cols:[{key:'No',span:2},{key:'論理名',span:6,req:1},{key:'物理名',span:6,req:1},{key:'型',span:4,req:1,opt:1},{key:'長さ',span:3},{key:'PK',span:2,opt:1},{key:'NULL',span:2,opt:1},{key:'備考',span:5}]}
+    ]}
+  ]}
+};
+
+/* ===== サンプルファイル ===== */
+const clone = o => JSON.parse(JSON.stringify(o));
+const FILES = {
+  scr001:{ name:'SCR-001_ログイン.json', dir:'C:\\Users\\user\\OneDrive - 〇〇株式会社\\設計書\\画面', tpl:'screen', status:'未確認', created:'2026-11-30 13:58（AI生成）', saved:'2026-11-30 13:58',
+    data:{ '$template':'画面設計書@2.3', システム名:'受発注管理システム', 作成者:'山田', 画面ID:'SCR-001', 作成日:'2026-11-30', 画面名:'ログイン', 更新日:'',
+      概要:'利用者がユーザーIDとパスワードで認証する画面。認証に成功するとメニュー画面（SCR-002）へ遷移する。',
+      変更履歴:[{版:'1.0',日付:'2026-11-30',内容:'新規作成',担当:'山田'}],
+      項目:[
+        {No:1,項目名:'ユーザーID',型:'テキスト',桁数:20,必須:'○',初期値:'',備考:'半角英数字'},
+        {No:2,項目名:'パスワード',型:'パスワード',桁数:64,必須:'○',初期値:'',備考:'マスク表示'},
+        {No:3,項目名:'ログイン状態を保持',型:'チェック',桁数:'',必須:'',初期値:'OFF',備考:''},
+        {No:4,項目名:'ログイン',型:'ボタン',桁数:'',必須:'－',初期値:'',備考:'押下で認証'},
+        {No:5,項目名:'パスワードを忘れた方',型:'リンク',桁数:'',必須:'－',初期値:'',備考:'SCR-090へ'}
+      ]}},
+  scr002:{ name:'SCR-002_メニュー.json', dir:'C:\\Users\\user\\OneDrive - 〇〇株式会社\\設計書\\画面', tpl:'screen', status:'確認済', created:'2026-11-29 17:40（AI生成）', saved:'2026-11-29 18:20',
+    data:{ '$template':'画面設計書@2.3', システム名:'受発注管理システム', 作成者:'山田', 画面ID:'SCR-002', 作成日:'2026-11-29', 画面名:'メニュー', 更新日:'2026-11-29',
+      概要:'ログイン後に表示する業務メニュー。権限に応じてボタンの表示を切り替える。',
+      変更履歴:[{版:'1.0',日付:'2026-11-29',内容:'新規作成',担当:'山田'}],
+      項目:[
+        {No:1,項目名:'受注登録',型:'ボタン',桁数:'',必須:'－',初期値:'',備考:'SCR-010へ'},
+        {No:2,項目名:'受注一覧',型:'ボタン',桁数:'',必須:'－',初期値:'',備考:'SCR-011へ'},
+        {No:3,項目名:'ログアウト',型:'リンク',桁数:'',必須:'－',初期値:'',備考:''}
+      ]}},
+  tbl012:{ name:'TBL-012_受注明細.json', dir:'C:\\Users\\user\\OneDrive - 〇〇株式会社\\設計書\\テーブル', tpl:'table', status:'確認中', created:'2026-11-30 10:12（AI生成）', saved:'2026-11-30 11:05',
+    data:{ '$template':'テーブル定義書@1.8', テーブルID:'TBL-012', 物理名:'order_details', 論理名:'受注明細',
+      カラム:[
+        {No:1,論理名:'受注ID',物理名:'order_id',型:'BIGINT',長さ:'',PK:'○',NULL:'×',備考:'受注.order_id'},
+        {No:2,論理名:'明細番号',物理名:'line_no',型:'INT',長さ:'',PK:'○',NULL:'×',備考:''},
+        {No:3,論理名:'商品コード',物理名:'item_code',型:'VARCHAR',長さ:'13',PK:'',NULL:'×',備考:'JANコード'},
+        {No:4,論理名:'数量',物理名:'quantity',型:'INT',長さ:'',PK:'',NULL:'×',備考:''},
+        {No:5,論理名:'単価',物理名:'unit_price',型:'DECIMAL',長さ:'12,2',PK:'',NULL:'×',備考:'税抜'},
+        {No:6,論理名:'納期',物理名:'',型:'DATE',長さ:'',PK:'',NULL:'○',備考:''}
+      ]}}
+};
+for (const f of Object.values(FILES)) { f.orig = clone(f.data); f.dirty = false; }
+// テーブル定義書は「人がすでに少し直した」状態にしておく
+FILES.tbl012.orig.カラム[2].長さ = '20';
+FILES.tbl012.orig.カラム[4].型 = 'INT';
+
+/* PC配下のローカルディスクのみ表示（実アプリではフォルダを開いたときに中身を読み込む） */
+const TREE = [
+  {dir:'PC', ic:'🖥️', open:true, kids:[
+    {dir:'ローカル ディスク (C:)', ic:'💽', open:true, kids:[
+      {dir:'Program Files', kids:[]},
+      {dir:'Projects', kids:[{dir:'excel-doc-generator', kids:[{other:'wireframe-v2.html',ic:'<>'}]}]},
+      {dir:'Users', open:true, kids:[
+        {dir:'user', open:true, kids:[
+          {dir:'OneDrive - 〇〇株式会社', ic:'☁️', open:true, kids:[
+            {dir:'設計書', open:true, kids:[
+              {dir:'画面', open:true, kids:[{id:'scr001'},{id:'scr002'},{other:'SCR-001_ログイン_画面設計書.xlsx',ic:'X'},{other:'旧_SCR-003_受注登録画面.xlsx',ic:'X'},{other:'画面遷移図.png',ic:'▣'}]},
+              {dir:'テーブル', open:true, kids:[{id:'tbl012'},{other:'ER図.drawio',ic:'◇'},{other:'memo.json',ic:'{}'}]},
+              {dir:'テンプレート', kids:[{other:'画面設計書_v2.3.xlsx',ic:'X'},{other:'画面設計書.map.json',ic:'{}'}]},
+              {other:'README.md',ic:'M'}
+            ]},
+            {dir:'共有資料', kids:[{other:'体制図.pptx',ic:'P'}]}
+          ]},
+          {dir:'AppData', kids:[]}
+        ]}
+      ]},
+      {dir:'Windows', kids:[]}
+    ]}
+  ]}
+];
+const countApp = n => n.id ? 1 : n.kids ? n.kids.reduce((s, k) => s + countApp(k), 0) : 0;
+function pathTo(id, nodes = TREE, acc = []) {
+  for (const n of nodes) {
+    if (n.id === id) return acc;
+    if (n.kids) { const r = pathTo(id, n.kids, [...acc, n.dir]); if (r) return r; }
+  }
+  return null;
+}
+
+/* ===== 状態 ===== */
+let openTabs = ['scr001', 'tbl012'], active = 'scr001', sheetIdx = 0, focused = null, msg = '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const getP = (o, p) => p.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
+const setP = (o, p, v) => { const ks = p.split('.'); let a = o; for (let i = 0; i < ks.length - 1; i++) a = a[ks[i]]; a[ks.at(-1)] = v; };
+const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const cur = () => FILES[active];
+const isEdited = (f, p) => String(getP(f.data, p) ?? '') !== String(getP(f.orig, p) ?? '');
+
+const BLANK_ROWS = 5;
+const tableDef = (tpl, name) => TPL[tpl].sheets.flatMap(s => s.rows).find(x => !Array.isArray(x) && x.table === name);
+// No 以外がすべて空の行は「空行」とみなし、チェックしない（保存時に末尾の空行は捨てる）
+const rowEmpty = (row, cols) => cols.every(c => c.key === 'No' || String(row[c.key] ?? '').trim() === '');
+function eachField(f, cb) {
+  TPL[f.tpl].sheets.forEach((sh, si) => sh.rows.forEach(r => {
+    if (Array.isArray(r)) r.forEach(s => { if (s.key && !s.ro) cb(s.key, s.key, si, s.req, false); });
+    else (f.data[r.table] || []).forEach((row, i) => { const em = rowEmpty(row, r.cols); r.cols.forEach(c => cb(`${r.table}.${i}.${c.key}`, `${r.table} ${i + 1}行目「${c.key}」`, si, c.req, em)); });
+  }));
+}
+function issues(f) { const a = []; eachField(f, (p, l, si, req, em) => { if (req && !em && String(getP(f.data, p) ?? '').trim() === '') a.push({p, l, si}); }); return a; }
+// AIが判断に迷った箇所：$meta.要確認 にあり、まだ人が直していないもの
+const isUnsure = (f, p) => !!f.data.$meta?.要確認?.[p] && !isEdited(f, p);
+function unsureList(f) { const a = []; eachField(f, (p, l, si) => { if (isUnsure(f, p)) a.push({p, l, si, why:f.data.$meta.要確認[p]}); }); return a; }
+function changes(f) { const a = []; eachField(f, (p, l, si) => { if (isEdited(f, p)) a.push({p, l, si, o:getP(f.orig, p), n:getP(f.data, p)}); }); return a; }
+
+/* ===== 描画 ===== */
+let dirNodes = [];
+function renderTree() {
+  const only = $('onlyApp').checked;
+  dirNodes = [];
+  const walk = (nodes, d) => nodes.map(n => {
+    const pad = `style="padding-left:${6 + d * 14}px"`;
+    if (n.dir) {
+      const c = countApp(n);
+      if (only && !c) return '';
+      dirNodes.push(n);
+      const arrow = n.kids.length ? (n.open ? '▾' : '▸') : '';
+      return `<div class="ti" ${pad} data-dir="${dirNodes.length - 1}"><span class="fi dir">${arrow}</span><span>${n.ic || '📁'}</span><span class="nm">${esc(n.dir)}</span>${c ? `<span class="cnt-chip" title="設計書JSON ${c}件">▦ ${c}</span>` : ''}</div>`
+        + (n.open ? walk(n.kids, d + 1) : '');
+    }
+    if (n.other) {
+      if (only) return '';
+      const xl = /\.xlsx$/i.test(n.other);
+      return `<div class="ti ${xl ? 'xl' : 'other'}" ${pad} data-other="${esc(n.other)}" ${xl ? 'title="右クリック／ダブルクリックで設計書JSONに変換"' : ''}><span class="fi dir"></span><span class="fi ${xl ? 'xl' : ''}">${n.ic}</span><span class="nm">${esc(n.other)}</span></div>`;
+    }
+    const f = FILES[n.id];
+    return `<div class="ti ${n.id === active ? 'active' : ''}" ${pad} data-id="${n.id}"><span class="fi dir"></span><span class="fi app">▦</span><span class="nm">${esc(f.name)}</span>${f.dirty ? '<span class="dirty">●</span>' : ''}<span class="badge st-${f.status}">${f.status}</span></div>`;
+  }).join('');
+  $('tree').innerHTML = walk(TREE, 0);
+}
+
+function renderTabs() {
+  $('ftabs').innerHTML = openTabs.map(id => `<div class="ftab ${id === active ? 'on' : ''}" data-id="${id}">${FILES[id].dirty ? '<span class="dirty">●</span>' : ''}${esc(FILES[id].name)} <span class="x" data-close="${id}">✕</span></div>`).join('')
+    + '<span class="n" style="left:-8px;top:4px">2</span>';
+}
+
+function renderSheet() {
+  const f = cur(), t = TPL[f.tpl];
+  if (sheetIdx === 'json') { $('sheet').innerHTML = `<pre class="json">${esc(JSON.stringify(f.data, null, 2))}</pre><span class="n" style="left:8px;top:8px">6</span>`; return; }
+  const iss = new Set(issues(f).map(x => x.p)), show = $('showChanges').checked;
+  const cell = (s, path) => {
+    if (s.title) return `<td colspan="${s.span}" class="ttl">${esc(s.title)}</td>`;
+    if (s.label) return `<td colspan="${s.span}" class="lbl">${esc(s.label)}</td>`;
+    if (path) {
+      const cls = ['v', s.ro && 'ro', s.tall && 'tall', s.opt && 'opt', iss.has(path) && !s.ro && 'err', show && !s.ro && isEdited(f, path) && 'edited', !s.ro && isUnsure(f, path) && 'unsure'].filter(Boolean).join(' ');
+      return `<td colspan="${s.span}" class="${cls}" data-path="${esc(path)}" ${s.ro ? '' : 'contenteditable="true" spellcheck="false"'}>${esc(getP(f.data, path))}</td>`;
+    }
+    return `<td colspan="${s.span}"></td>`;
+  };
+  let rn = 0, h = '<table class="sheet"><colgroup><col class="rn">' + '<col>'.repeat(30) + '</colgroup><thead><tr><th class="rn"></th>';
+  for (let i = 0; i < 30; i++) h += `<th>${colName(i)}</th>`;
+  h += '</tr></thead><tbody>';
+  const tr = inner => `<tr><th class="rn">${++rn}</th>${inner}</tr>`;
+  for (const r of t.sheets[sheetIdx].rows) {
+    if (Array.isArray(r)) { h += tr(r.map(s => cell(s, s.key)).join('')); continue; }
+    h += tr(r.cols.map(c => `<td colspan="${c.span}" class="hdr">${esc(c.key)}${c.req ? '<span style="color:var(--err)">*</span>' : ''}</td>`).join(''));
+    const n = (f.data[r.table] || []).length;
+    (f.data[r.table] || []).forEach((_, i) => h += tr(r.cols.map(c => cell(c, `${r.table}.${i}.${c.key}`)).join('')));
+    // Excelと同じく、表の下に罫線付きの空行を並べておく。入力した時点でデータの行になる
+    for (let k = 0; k < BLANK_ROWS; k++)
+      h += tr(r.cols.map(c => `<td colspan="${c.span}" class="v blank${c.opt ? ' opt' : ''}" data-table="${esc(r.table)}" data-i="${n + k}" data-col="${esc(c.key)}" contenteditable="true" spellcheck="false"></td>`).join(''));
+  }
+  for (let i = 0; i < 6; i++) h += tr('<td colspan="30"></td>');
+  $('sheet').innerHTML = h + '</tbody></table><span class="n" style="left:40px;top:28px">6</span>';
+}
+
+function renderSheetTabs() {
+  const t = TPL[cur().tpl];
+  $('stabs').innerHTML = t.sheets.map((s, i) => `<div class="stab ${sheetIdx === i ? 'on' : ''}" data-si="${i}">${esc(s.name)}</div>`).join('')
+    + `<div class="stab code ${sheetIdx === 'json' ? 'on' : ''}" data-si="json">{ } JSON</div><span class="n" style="left:-8px;top:4px">7</span>`;
+}
+
+function renderSide() {
+  const f = cur(), t = TPL[f.tpl], iss = issues(f), ch = changes(f), un = unsureList(f);
+  $('side').innerHTML = `
+    ${f.data.$meta ? `<div class="sec"><h4><span class="dot d-warn" style="margin-top:0"></span>要確認 <span class="cnt">AIが判断に迷った箇所 ${un.length}件</span></h4>
+      ${un.length ? un.map(x => `<div class="li" data-go="${esc(x.p)}" data-si="${x.si}"><span class="dot d-warn"></span><span>${esc(x.l)}<br><span class="reason">${esc(x.why)}</span></span><span class="ok" data-ok="${esc(x.p)}" title="この内容で問題なし">OK</span></div>`).join('')
+                  : '<div class="li"><span class="dot d-ok"></span><span>すべて確認しました</span></div>'}</div>` : ''}
+    <div class="sec"><h4>ファイル情報</h4><div class="kv">
+      <span>テンプレート</span><span>${t.label} v${t.ver}</span>
+      <span>状態</span><span><span class="badge st-${f.status}">${f.status}</span></span>
+      <span>作成</span><span>${esc(f.created)}</span>
+      <span>最終保存</span><span>${esc(f.saved)}</span></div></div>
+    <div class="sec"><h4>チェック <span class="cnt">${iss.length ? iss.length + '件' : ''}</span></h4>
+      ${iss.length ? iss.map(x => `<div class="li" data-go="${esc(x.p)}" data-si="${x.si}"><span class="dot d-err"></span><span>${esc(x.l)} が空欄です</span></div>`).join('')
+                   : '<div class="li"><span class="dot d-ok"></span><span>問題はありません</span></div>'}</div>
+    <div class="sec"><h4>変更箇所 <span class="cnt">作成時から ${ch.length}件</span></h4>
+      ${ch.length ? ch.map(x => `<div class="li" data-go="${esc(x.p)}" data-si="${x.si}"><span class="dot d-info"></span><span>${esc(x.l)}<br><span class="old">${esc(x.o ?? '（空）') || '（空）'}</span> → ${esc(x.n) || '（空）'}</span></div>`).join('')
+                  : '<div class="li muted">変更はありません</div>'}</div>
+    <span class="n" style="left:-10px;top:8px">8</span>`;
+}
+
+function renderStatus() {
+  const f = cur(), t = TPL[f.tpl], n = issues(f).length;
+  $('statusbar').innerHTML = `<span class="pathcopy" title="クリックでパスをコピー">${esc(f.dir)}\\${esc(f.name)}</span><span>${t.label} v${t.ver}</span><span>${n ? '⚠ エラー ' + n + '件' : '✓ エラーなし'}</span><span>${f.dirty ? '● 未保存' : '保存済み'}</span><span class="grow"></span><span>${esc(msg)}</span><span class="n" style="position:static;margin-left:6px">9</span>`;
+  $('statusSel').value = f.status;
+}
+
+function renderAll() { renderTree(); renderTabs(); renderSheet(); renderSheetTabs(); renderSide(); renderStatus(); setFx(null); }
+
+/* セル内容を保ったまま、印・チェック結果だけ更新 */
+function refreshMeta() {
+  const f = cur(), iss = new Set(issues(f).map(x => x.p)), show = $('showChanges').checked;
+  document.querySelectorAll('#sheet td.v[data-path]:not(.ro)').forEach(td => {
+    td.classList.toggle('err', iss.has(td.dataset.path));
+    td.classList.toggle('edited', show && isEdited(f, td.dataset.path));
+    td.classList.toggle('unsure', isUnsure(f, td.dataset.path));
+  });
+  renderTree(); renderTabs(); renderSide(); renderStatus();
+}
+function setFx(p) {
+  focused = p;
+  $('fxName').textContent = p ? p : '—';
+  $('fxInput').value = p ? (getP(cur().data, p) ?? '') : '';
+  $('fxInput').disabled = !p;
+  const src = p && cur().data.$meta?.元セル?.[p];
+  $('fxSrc').textContent = src ? `変換元: ${src}` : '';
+}
+function writeValue(p, v, srcEl) {
+  const f = cur(); setP(f.data, p, v); f.dirty = true;
+  document.querySelectorAll(`#sheet td[data-path="${CSS.escape(p)}"]`).forEach(td => { if (td !== srcEl) td.textContent = v; });
+  refreshMeta();
+}
+function goto(p, si) {
+  if (sheetIdx !== +si) { sheetIdx = +si; renderSheet(); renderSheetTabs(); }
+  const td = document.querySelector(`#sheet td[data-path="${CSS.escape(p)}"]`);
+  if (td) { td.focus(); td.scrollIntoView({block:'center'}); }
+}
+function openFile(id) {
+  if (!openTabs.includes(id)) openTabs.push(id);
+  active = id; sheetIdx = 0; msg = ''; renderAll();
+}
+
+/* ===== イベント ===== */
+$('tree').addEventListener('click', e => {
+  const d = e.target.closest('[data-dir]'); if (d) { const n = dirNodes[+d.dataset.dir]; n.open = !n.open; return renderTree(); }
+  const a = e.target.closest('[data-id]'); if (a) return openFile(a.dataset.id);
+  const o = e.target.closest('[data-other]');
+  if (o) { msg = /\.xlsx$/.test(o.dataset.other) ? '右クリック「設計書JSONに変換…」またはダブルクリックで取り込めます' : '設計書JSONではないため開けません'; renderStatus(); }
+});
+$('tree').addEventListener('dblclick', e => { const o = e.target.closest('.ti.xl'); if (o) openConvert(o.dataset.other); });
+let tctxAt = null;
+$('tree').addEventListener('contextmenu', e => {
+  const o = e.target.closest('.ti.xl'); if (!o) return;
+  e.preventDefault(); tctxAt = o.dataset.other;
+  const c = $('tctx'); c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; c.style.display = 'block';
+});
+$('tctx').addEventListener('click', e => {
+  const a = e.target.closest('[data-tact]'); if (!a) return; hideCtx();
+  if (a.dataset.tact === 'conv') openConvert(tctxAt);
+  else { msg = a.dataset.tact === 'open' ? 'Excelで開きます（関連付けられたアプリで起動）' : 'パスをコピーしました'; renderStatus(); }
+});
+$('bSettings').onclick = () => { msg = '設定：AIの接続先（Claude / Copilot）、APIキー（Windowsの資格情報マネージャーに保存）、プロキシ'; renderStatus(); };
+
+/* ===== Excel → 設計書JSON 変換（モック） ===== */
+const CONV_PREVIEW = (() => {
+  const L = (s, t) => `<td colspan="${s}" class="lbl">${t}</td>`, V = (s, t) => `<td colspan="${s}" class="v ro">${t}</td>`;
+  const rows = [
+    `<td colspan="24" class="ttl">画面仕様書</td>`,
+    L(3, '画面番号') + V(6, 'SCR-003') + L(3, '作成') + V(12, '佐藤　2024/4/12（R6.4.12）'),
+    L(3, '画面名称') + V(6, '受注登録') + L(3, '改訂') + V(12, '鈴木　2025/2/3　納期項目を追加'),
+    L(3, '機能概要') + V(21, '営業担当者が得意先からの注文を登録する。'),
+    `<td colspan="24"></td>`,
+    L(1, 'No') + L(6, '項目名称') + L(3, '種別') + L(2, '桁') + L(12, '備考'),
+    ...[[1,'得意先コード','テキスト','8','必須'],[2,'得意先名','表示のみ','-','得意先マスタから表示'],[3,'受注日','日付','-','必須。初期値は当日'],
+        [4,'納期','日付','-','必ず入力（受注日以降）'],[5,'商品コード','テキスト','13','必須　JANコード'],[6,'数量','数値','5桁（小数なし）','必須'],[7,'登録','ボタン','-','']]
+      .map(r => V(1, r[0]) + V(6, r[1]) + V(3, r[2]) + V(2, r[3]) + V(12, r[4]))
+  ];
+  let h = '<table class="sheet mini"><colgroup><col class="rn">' + '<col>'.repeat(24) + '</colgroup><thead><tr><th class="rn"></th>';
+  for (let i = 0; i < 24; i++) h += `<th>${colName(i)}</th>`;
+  return h + '</tr></thead><tbody>' + rows.map((r, i) => `<tr><th class="rn">${i + 1}</th>${r}</tr>`).join('') + '</tbody></table>';
+})();
+
+function convertedFile(srcName, dir) {
+  const items = [
+    {No:1,項目名:'得意先コード',型:'テキスト',桁数:8,必須:'○',初期値:'',備考:''},
+    {No:2,項目名:'得意先名',型:'ラベル',桁数:'',必須:'－',初期値:'',備考:'得意先マスタから表示'},
+    {No:3,項目名:'受注日',型:'日付',桁数:'',必須:'○',初期値:'当日',備考:''},
+    {No:4,項目名:'納期',型:'日付',桁数:'',必須:'○',初期値:'',備考:'受注日以降'},
+    {No:5,項目名:'商品コード',型:'テキスト',桁数:13,必須:'○',初期値:'',備考:'JANコード'},
+    {No:6,項目名:'数量',型:'数値',桁数:5,必須:'○',初期値:'',備考:'小数なし'},
+    {No:7,項目名:'登録',型:'ボタン',桁数:'',必須:'－',初期値:'',備考:''}
+  ];
+  const src = {画面ID:'画面仕様!D2', 画面名:'画面仕様!D3', 作成者:'画面仕様!M2', 作成日:'画面仕様!M2', 更新日:'画面仕様!M3', 概要:'画面仕様!D4',
+    '変更履歴.0.日付':'画面仕様!M2', '変更履歴.0.担当':'画面仕様!M2', '変更履歴.1.日付':'画面仕様!M3', '変更履歴.1.内容':'画面仕様!M3', '変更履歴.1.担当':'画面仕様!M3'};
+  const col = {No:'A', 項目名:'B', 型:'H', 桁数:'K', 必須:'M', 初期値:'M', 備考:'M'};
+  items.forEach((_, i) => Object.entries(col).forEach(([k, c]) => src[`項目.${i}.${k}`] = `画面仕様!${c}${7 + i}`));
+  const data = { '$template':'画面設計書@2.3', システム名:'受発注管理システム', 作成者:'佐藤', 画面ID:'SCR-003', 作成日:'2024-04-12', 画面名:'受注登録', 更新日:'2025-02-03',
+    概要:'営業担当者が得意先からの注文を登録する。',
+    変更履歴:[{版:'1.0',日付:'2024-04-12',内容:'新規作成',担当:'佐藤'},{版:'1.1',日付:'2025-02-03',内容:'納期項目を追加',担当:'鈴木'}],
+    項目:items,
+    $meta:{ 変換元:srcName, AI:'Claude', 変換日時:'2026-11-30 14:10',
+      要確認:{
+        'システム名':'Excelに記載がありません。同じフォルダの設計書（SCR-001、SCR-002）から推測しました',
+        '作成日':'「2024/4/12」と「R6.4.12」が併記されています。西暦のほうを採用しました',
+        '項目.1.型':'元は「表示のみ」。テンプレートの選択肢にないため「ラベル」に置き換えました',
+        '項目.3.必須':'元の表に「必須」列がなく、備考の「必ず入力」から ○ と判断しました',
+        '変更履歴.1.版':'版番号の記載がないため、1.1 としました'
+      },
+      元セル:src }};
+  const f = { name:'SCR-003_受注登録.json', dir, tpl:'screen', status:'未確認', created:`2026-11-30 14:10（Claudeで変換：${srcName}）`, saved:'2026-11-30 14:10', data };
+  f.orig = clone(data); f.dirty = false; return f;
+}
+function findParent(name, nodes = TREE) {
+  for (const n of nodes) if (n.kids) { if (n.kids.some(k => k.other === name)) return n; const r = findParent(name, n.kids); if (r) return r; }
+  return null;
+}
+
+let convName = null;
+const STEPS = ['Excelを読み込み', 'セルの値と位置を抽出（空セル・書式を除外）', 'Claudeで設計書JSONに変換', 'テンプレートに沿っているかチェック'];
+function openConvert(name) {
+  convName = name;
+  const dir = 'C:\\Users\\user\\OneDrive - 〇〇株式会社\\設計書\\画面';
+  $('cvName').textContent = name; $('cvPreview').innerHTML = CONV_PREVIEW; $('cvDest').textContent = dir;
+  $('cvTplResult').textContent = ''; $('cvRun').removeAttribute('disabled'); $('cvRun').textContent = '変換';
+  $('cvSteps').innerHTML = STEPS.map((s, i) => `<li data-st="${i}"><span class="ic">○</span>${i + 1}. ${s}<span class="tm"></span></li>`).join('');
+  $('modal').style.display = 'flex';
+}
+const closeConvert = () => { $('modal').style.display = 'none'; };
+$('cvClose').onclick = closeConvert; $('cvCancel').onclick = closeConvert;
+$('cvRun').onclick = async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  $('cvRun').setAttribute('disabled', '');
+  const times = [[350, '0.03秒'], [350, '412セル → 約2,800トークン'], [1800, '8.4秒'], [350, '要確認 5件']];
+  for (let i = 0; i < STEPS.length; i++) {
+    const li = $('cvSteps').querySelector(`[data-st="${i}"]`);
+    li.className = 'doing'; li.querySelector('.ic').textContent = '⟳';
+    await sleep(times[i][0]);
+    li.className = 'done'; li.querySelector('.ic').textContent = '✓'; li.querySelector('.tm').textContent = times[i][1];
+    if (i === 2) $('cvTplResult').textContent = '→ 判定結果：画面設計書 v2.3';
+  }
+  await sleep(500);
+  const id = 'scr003';
+  if (!FILES[id]) {
+    FILES[id] = convertedFile(convName, 'C:\\Users\\user\\OneDrive - 〇〇株式会社\\設計書\\画面');
+    const p = findParent(convName); if (p) p.kids.splice(p.kids.findIndex(k => k.other === convName), 0, {id});
+  }
+  closeConvert(); openFile(id);
+  msg = '変換しました。黄色のセルを確認してください';
+  renderStatus();
+};
+$('onlyApp').onchange = renderTree;
+$('ftabs').addEventListener('click', e => {
+  const x = e.target.closest('[data-close]');
+  if (x) { openTabs = openTabs.filter(i => i !== x.dataset.close); if (!openTabs.length) openTabs = [active = 'scr001']; if (!openTabs.includes(active)) active = openTabs[0]; sheetIdx = 0; return renderAll(); }
+  const t = e.target.closest('[data-id]'); if (t) openFile(t.dataset.id);
+});
+$('stabs').addEventListener('click', e => { const s = e.target.closest('[data-si]'); if (!s) return; sheetIdx = s.dataset.si === 'json' ? 'json' : +s.dataset.si; renderSheet(); renderSheetTabs(); setFx(null); });
+$('sheet').addEventListener('focusin', e => {
+  const td = e.target.closest('td.v'); if (!td) return;
+  if (td.classList.contains('blank')) { setFx(null); $('fxName').textContent = `${td.dataset.table}（空行）`; msg = '空行に入力すると、その行が表に加わります'; renderStatus(); }
+  else setFx(td.dataset.path);
+});
+$('sheet').addEventListener('input', e => {
+  const td = e.target.closest('td.v'); if (!td) return;
+  if (td.classList.contains('blank')) materialize(td);
+  writeValue(td.dataset.path, td.textContent, td); setFx(td.dataset.path);
+});
+$('sheet').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('td.v')) { e.preventDefault(); e.target.blur(); return; }
+  // Excelと同じショートカット：Ctrl + +（行の挿入）／ Ctrl + -（行の削除）
+  const m = e.ctrlKey && focused && focused.match(/^(.+)\.(\d+)\./);
+  if (m && e.key === '+') { e.preventDefault(); addRow(m[1], +m[2]); }
+  if (m && e.key === '-') { e.preventDefault(); delRow(m[1], +m[2]); }
+});
+
+/* 空行に入力したら、その行（と、それより上の空行）をデータの行にする */
+function materialize(td) {
+  const f = cur(), t = td.dataset.table, i = +td.dataset.i, arr = f.data[t], def = tableDef(f.tpl, t);
+  while (arr.length <= i) arr.push(Object.fromEntries(def.cols.map(c => [c.key, ''])));
+  if (def.cols.some(c => c.key === 'No')) arr.forEach((x, j) => { if (x.No === '') x.No = j + 1; });
+  document.querySelectorAll(`#sheet td.blank[data-table="${CSS.escape(t)}"]`).forEach(b => {
+    const j = +b.dataset.i; if (j > i) return;
+    b.classList.remove('blank'); b.dataset.path = `${t}.${j}.${b.dataset.col}`;
+    if (b !== td && b.dataset.col === 'No') b.textContent = arr[j].No;
+  });
+}
+
+/* 右クリックメニュー（表の行だけ） */
+let ctxAt = null;
+$('sheet').addEventListener('contextmenu', e => {
+  const td = e.target.closest('td.v[data-path]'); const m = td && td.dataset.path.match(/^(.+)\.(\d+)\./);
+  if (!m) return hideCtx();
+  e.preventDefault(); td.focus(); ctxAt = {t:m[1], i:+m[2], p:td.dataset.path};
+  const c = $('ctx'); c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; c.style.display = 'block';
+});
+function hideCtx() { $('ctx').style.display = 'none'; $('tctx').style.display = 'none'; }
+document.addEventListener('click', e => { if (!e.target.closest('#ctx, #tctx')) hideCtx(); });
+$('ctx').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a || !ctxAt) return; hideCtx();
+  const {t, i, p} = ctxAt;
+  if (a.dataset.act === 'above') addRow(t, i);
+  if (a.dataset.act === 'below') addRow(t, i + 1);
+  if (a.dataset.act === 'del') delRow(t, i);
+  if (a.dataset.act === 'clear') { const td = document.querySelector(`#sheet td[data-path="${CSS.escape(p)}"]`); if (td) td.textContent = ''; writeValue(p, '', td); }
+});
+$('fxInput').addEventListener('input', e => { if (focused) writeValue(focused, e.target.value, null); });
+$('side').addEventListener('click', e => {
+  const ok = e.target.closest('[data-ok]');
+  if (ok) { // 「この内容で問題なし」→ 要確認から外し、確認済みとして記録
+    const m = cur().data.$meta, p = ok.dataset.ok;
+    m.確認済み = [...(m.確認済み || []), p]; delete m.要確認[p];
+    cur().dirty = true; return refreshMeta();
+  }
+  const g = e.target.closest('[data-go]'); if (g) goto(g.dataset.go, g.dataset.si);
+});
+$('showChanges').onchange = refreshMeta;
+$('statusSel').onchange = e => { cur().status = e.target.value; cur().dirty = true; refreshMeta(); };
+$('bSave').onclick = () => {
+  const f = cur();
+  // 末尾の空行はJSONに残さない（Excelで空行が「無いもの」として扱われるのと同じ）
+  TPL[f.tpl].sheets.flatMap(s => s.rows).filter(r => !Array.isArray(r)).forEach(r => {
+    const arr = f.data[r.table]; while (arr.length && rowEmpty(arr.at(-1), r.cols)) arr.pop();
+  });
+  renderSheet(); f.dirty = false; f.saved = '2026-11-30 14:05'; msg = '保存しました'; refreshMeta(); };
+$('bExport').onclick = () => { msg = `${cur().name.replace('.json', '')}_${TPL[cur().tpl].label}.xlsx を出力しました（0.12秒）`; renderStatus(); };
+
+function addRow(name, at) {
+  const f = cur(), arr = f.data[name], def = tableDef(f.tpl, name);
+  const row = Object.fromEntries(def.cols.map(c => [c.key, '']));
+  arr.splice(at, 0, row); if ('No' in row) arr.forEach((x, i) => x.No = i + 1);
+  f.dirty = true; renderSheet(); refreshMeta();
+  goto(`${name}.${at}.${def.cols.find(c => c.key !== 'No').key}`, sheetIdx);
+}
+function delRow(name, at) {
+  const arr = cur().data[name]; arr.splice(at, 1); if (arr[0] && 'No' in arr[0]) arr.forEach((x, i) => x.No = i + 1);
+  cur().dirty = true; renderSheet(); refreshMeta(); setFx(null);
+}
+$('statusbar').addEventListener('click', async e => {
+  if (!e.target.closest('.pathcopy')) return;
+  const f = cur(), path = f.dir + '\\' + f.name;
+  try { await navigator.clipboard.writeText(path); }
+  catch { const t = document.createElement('textarea'); t.value = path; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  msg = 'パスをコピーしました'; renderStatus();
+});
+$('noteToggle').onchange = e => document.body.classList.toggle('hide-notes', !e.target.checked);
+
+renderAll();
+</script>
+</body>
+</html>

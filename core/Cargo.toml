@@ -1,0 +1,15 @@
+[package]
+name = "sekkei-core"
+description = "設計書JSONのデータ形式・検証・Excel変換"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "sekkei_core"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+indexmap = { version = "2", features = ["serde"] }
+serde_path_to_error = "0.1"
+umya-spreadsheet = "3.1.1"

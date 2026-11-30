@@ -1,0 +1,81 @@
+# リリース：v で始まるタグ（例: v0.0.1）を push すると、Windows で sekkei.exe をビルドし、
+# GitHub Release を作って exe と Skill を添付する。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリースするタグ（例: v0.0.1。既にあるタグを指定する）"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust を最新の stable にする
+        run: rustup update stable --no-self-update && rustup default stable
+
+      - name: タグと Cargo のバージョンが一致しているか確認
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$ver" -ne $env:TAG) { throw "タグ $env:TAG と Cargo.toml のバージョン $ver が一致しません" }
+
+      - name: 依存パッケージ
+        run: npm ci
+
+      - name: 描画用スクリプト（sekkei.exe に取り込む）と型チェック
+        run: |
+          npm run build:render
+          npm run typecheck
+
+      - name: テスト
+        run: cargo test -p sekkei-core -p sekkei-cli
+
+      - name: sekkei.exe のビルド
+        run: cargo build --release -p sekkei-cli
+
+      - name: 配布物をまとめる
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item target/release/sekkei.exe release/sekkei.exe
+          Compress-Archive -Path .claude/skills/sekkei-doc -DestinationPath release/sekkei-doc-skill.zip
+          Compress-Archive -Path templates/*.json, schema/sekkei-doc.schema.json -DestinationPath release/templates-and-schema.zip
+          $sums = Get-ChildItem release -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          $sums | Set-Content release/SHA256SUMS.txt -Encoding utf8
+          $notes = Get-Content .github/release-notes.md -Raw -Encoding utf8
+          $notes = $notes.Replace("{{TAG}}", $env:TAG).Replace("{{SHA256}}", ($sums -join "`n"))
+          Set-Content release-notes.generated.md $notes -Encoding utf8
+          ./release/sekkei.exe --version
+
+      - name: GitHub Release を作成（既にあれば添付ファイルを差し替える）
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem release -File | ForEach-Object { $_.FullName }
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @files --clobber
+            gh release edit $env:TAG --notes-file release-notes.generated.md
+          } else {
+            gh release create $env:TAG @files --title "sekkei $env:TAG" --notes-file release-notes.generated.md
+          }
